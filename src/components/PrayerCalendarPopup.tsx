@@ -9,7 +9,7 @@ interface Props {
   schedules: PrayerSchedule[];
 }
 
-const prayerOrder: Exclude<PrayerName, "Sunrise">[] = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+const prayerOrder: Exclude<PrayerName, "Sunrise">[] = ["Dhuhr", "Asr", "Maghrib", "Isha", "Fajr"];
 
 function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

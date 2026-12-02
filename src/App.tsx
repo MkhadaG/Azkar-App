@@ -4,8 +4,7 @@ import { copy, navigation, sectionTitles } from "./app/locale";
 import { getHomeHadithForLaunch } from "./app/hadiths";
 import { initialState, type AppState, type NavSection } from "./app/model";
 import { loadAppState, saveAppState } from "./app/storage";
-import { notify } from "./app/desktop";
-import { prayerNames, upcomingPrayerReminders } from "./services/prayer";
+import { upcomingPrayerReminders } from "./services/prayer";
 import { usePrayerSchedules } from "./features/usePrayerSchedules";
 import { FeatureView } from "./features/FeatureView";
 import { Icon, type IconName } from "./components/Icon";
@@ -29,7 +28,6 @@ const sectionIcons: Record<NavSection, IconName> = {
   settings: "settings",
 };
 
-const REMINDER_CHECK_MS = 1_000;
 const REMINDER_GRACE_MS = 90_000;
 
 function messageOf(reason: unknown, fallback: string): string {
@@ -148,14 +146,21 @@ function App() {
       return;
     }
     dayRef.current = dateKeyInTimezone(timezone, new Date());
-    const timer = window.setInterval(() => {
+    const refreshForNewDay = () => {
       const key = dateKeyInTimezone(timezone, new Date());
       if (key !== dayRef.current) {
         dayRef.current = key;
         refresh();
       }
-    }, 60_000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(refreshForNewDay, 60_000);
+    window.addEventListener("focus", refreshForNewDay);
+    document.addEventListener("visibilitychange", refreshForNewDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshForNewDay);
+      document.removeEventListener("visibilitychange", refreshForNewDay);
+    };
   }, [timezone, refresh]);
 
   useEffect(() => {
@@ -170,39 +175,32 @@ function App() {
 
 
 
-  // Prayer reminders: checked every second while the app runs (including hidden in the tray).
-  const reminderSource = useRef({ schedules, prefs });
+  // Native reminders are checked by a Rust worker, independently of hidden WebView timers.
   useEffect(() => {
-    reminderSource.current = { schedules, prefs };
-  }, [schedules, prefs]);
-
-  useEffect(() => {
-    // Only the main application window owns reminders. The tray and calendar
-    // WebViews must never send duplicate native notifications.
-    if (!ready || isTrayWindow || isPrayerCalendarWindow) return;
-    const fired = new Set<string>();
-    const timer = window.setInterval(() => {
-      const latest = reminderSource.current;
-      if (!latest.prefs.notificationsEnabled || !latest.prefs.location) return;
-      const current = Date.now();
-      const due = upcomingPrayerReminders(
-        latest.schedules,
-        latest.prefs.prayerReminders,
-        new Date(current - REMINDER_GRACE_MS),
-      );
-      for (const reminder of due) {
-        if (reminder.at.getTime() > current || fired.has(reminder.id)) continue;
-        fired.add(reminder.id);
-        const ar = latest.prefs.language === "ar";
-        void notify(
-          ar ? "حان وقت الصلاة" : "Prayer time",
-          ar ? `حان وقت صلاة ${prayerNames[reminder.name].ar}` : `It's time for ${prayerNames[reminder.name].en}.`,
-          ar ? "فتح أذكار" : "Open Azkar",
-        ).catch((reason) => console.error("Could not send the Azkar prayer reminder.", reason));
-      }
-    }, REMINDER_CHECK_MS);
-    return () => window.clearInterval(timer);
-  }, [ready, isTrayWindow, isPrayerCalendarWindow]);
+    if (!ready || !isTauri() || isTrayWindow || isPrayerCalendarWindow) return;
+    const enabled = prefs.notificationsEnabled && !!prefs.location;
+    const reminders = enabled
+      ? upcomingPrayerReminders(
+          schedules,
+          prefs.prayerReminders,
+          new Date(Date.now() - REMINDER_GRACE_MS),
+        ).map(({ id, name, at }) => ({ id, name, atMs: at.getTime() }))
+      : [];
+    void invoke("sync_prayer_reminders", {
+      enabled,
+      reminders,
+      isArabic: language === "ar",
+    }).catch((reason) => console.error("Could not sync native Azkar prayer reminders.", reason));
+  }, [
+    ready,
+    isTrayWindow,
+    isPrayerCalendarWindow,
+    schedules,
+    prefs.notificationsEnabled,
+    prefs.location,
+    prefs.prayerReminders,
+    language,
+  ]);
 
   function toggleTheme() {
     setState((current) => ({

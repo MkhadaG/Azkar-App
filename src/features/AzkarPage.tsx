@@ -10,10 +10,10 @@ import {
   type AdhkarCategory,
 } from "../services/adhkar";
 
-const categories: { id: AdhkarCategory; ar: string; en: string; icon: "sun" | "moon" | "circle" }[] = [
+const categories: { id: AdhkarCategory; ar: string; en: string; icon: "sun" | "moon" | "mosque" }[] = [
   { id: "morning", ar: "الصباح", en: "Morning", icon: "sun" },
   { id: "evening", ar: "المساء", en: "Evening", icon: "moon" },
-  { id: "after-prayer", ar: "بعد الصلاة", en: "After prayer", icon: "circle" },
+  { id: "after-prayer", ar: "بعد الصلاة", en: "After prayer", icon: "mosque" },
   { id: "sleeping", ar: "النوم", en: "Before sleep", icon: "moon" },
   { id: "waking", ar: "الاستيقاظ", en: "On waking", icon: "sun" },
 ];

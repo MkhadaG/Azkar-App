@@ -105,7 +105,7 @@ export function calculateSchedules(
   method: number,
   now = new Date(),
 ): PrayerSchedule[] {
-  return [0, 1].map((offset) => calculateSchedule(location, method, offset, now));
+  return Array.from({ length: 7 }, (_, offset) => calculateSchedule(location, method, offset, now));
 }
 
 export function toZonedInstant(dateKey: string, time: string, timezone: string): Date {

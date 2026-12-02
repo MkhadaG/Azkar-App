@@ -6,7 +6,7 @@ import { Countdown, useNow } from "../components/Countdown";
 import { Icon, type IconName } from "../components/Icon";
 import { nextPrayer, prayerNames, toZonedInstant, type PrayerSchedule } from "../services/prayer";
 
-const prayerOrder = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
+const prayerOrder = ["Dhuhr", "Asr", "Maghrib", "Isha", "Fajr"] as const;
 
 interface HomePageProps {
   state: AppState;

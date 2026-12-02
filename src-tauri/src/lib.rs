@@ -1,5 +1,9 @@
+#[cfg(target_os = "windows")]
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "windows")]
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -91,6 +95,40 @@ fn hide_tray_popup(app: AppHandle) {
 // The taskbar indicator is a native Win32 layered child window, not a WebView.
 // This is important: WebView2 child windows can expose their rectangular backing
 // surface when Explorer repaints the taskbar (for example when the volume flyout opens).
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeTaskbarPrayerEntry {
+    key: String,
+    label: String,
+    time: String,
+    at_ms: i64,
+}
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrayerReminderInput {
+    id: String,
+    name: String,
+    at_ms: i64,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Default)]
+struct PrayerReminderScheduler {
+    enabled: bool,
+    is_arabic: bool,
+    reminders: Vec<PrayerReminderInput>,
+    fired: HashSet<String>,
+    attempts: HashMap<String, (u8, i64)>,
+}
+
+#[cfg(target_os = "windows")]
+static PRAYER_REMINDER_SCHEDULER: OnceLock<Mutex<PrayerReminderScheduler>> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static NATIVE_BACKGROUND_WORKER_STARTED: OnceLock<()> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static NATIVE_TASKBAR_WIDGET_ENABLED: AtomicBool = AtomicBool::new(false);
+
 #[cfg(target_os = "windows")]
 #[derive(Clone)]
 struct NativeTaskbarWidgetData {
@@ -100,6 +138,7 @@ struct NativeTaskbarWidgetData {
     prayer_key: String,
     prayer_time: String,
     countdown: String,
+    timeline: Vec<NativeTaskbarPrayerEntry>,
     is_arabic: bool,
     app_theme: String,
     hovered: bool,
@@ -117,6 +156,7 @@ impl Default for NativeTaskbarWidgetData {
             prayer_key: String::new(),
             prayer_time: "--:--".to_string(),
             countdown: "--:--:--".to_string(),
+            timeline: Vec::new(),
             is_arabic: false,
             app_theme: "dark".to_string(),
             hovered: false,
@@ -358,7 +398,7 @@ fn ensure_native_taskbar_widget() -> Result<(), String> {
     // Showing it first can expose the class background as a white rectangle.
     render_native_taskbar_widget(hwnd);
     unsafe {
-        SetTimer(hwnd, NATIVE_TASKBAR_TIMER_ID, 400, None);
+        SetTimer(hwnd, NATIVE_TASKBAR_TIMER_ID, 1_000, None);
         SetTimer(
             hwnd,
             NATIVE_TASKBAR_CALENDAR_MONITOR_TIMER_ID,
@@ -395,10 +435,7 @@ fn destroy_native_taskbar_widget() {
 
 #[cfg(target_os = "windows")]
 fn update_native_taskbar_widget_content(
-    prayer: String,
-    prayer_key: String,
-    prayer_time: String,
-    countdown: String,
+    timeline: Vec<NativeTaskbarPrayerEntry>,
     is_arabic: bool,
     app_theme: String,
 ) {
@@ -406,12 +443,15 @@ fn update_native_taskbar_widget_content(
         let mut data = native_taskbar_widget_data()
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        data.prayer = prayer.chars().take(24).collect();
-        data.prayer_key = prayer_key.chars().take(12).collect();
-        data.prayer_time = prayer_time.chars().take(18).collect();
-        data.countdown = countdown.chars().take(16).collect();
+        data.timeline = timeline;
         data.is_arabic = is_arabic;
         data.app_theme = if app_theme == "light" { "light" } else { "dark" }.to_string();
+        if data.timeline.is_empty() {
+            data.prayer = if is_arabic { "اختر الموقع".to_string() } else { "Set location".to_string() };
+            data.prayer_key.clear();
+            data.prayer_time = "--:--".to_string();
+            data.countdown = "--:--:--".to_string();
+        }
         data.hwnd as windows_sys::Win32::Foundation::HWND
     };
     if !hwnd.is_null() {
@@ -520,10 +560,28 @@ fn render_native_taskbar_widget(hwnd: windows_sys::Win32::Foundation::HWND) {
     use crate::taskbar_icons::{draw_prayer_icon, PrayerIcon};
 
     if hwnd.is_null() { return; }
-    let data = native_taskbar_widget_data()
+    let mut data = native_taskbar_widget_data()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .clone();
+    if !data.timeline.is_empty() {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        if let Some(next) = data.timeline.iter().filter(|entry| entry.at_ms > now_ms).min_by_key(|entry| entry.at_ms) {
+            data.prayer = next.label.chars().take(24).collect();
+            data.prayer_key = next.key.chars().take(12).collect();
+            data.prayer_time = next.time.chars().take(18).collect();
+            let total = ((next.at_ms - now_ms).max(0) / 1_000) as u64;
+            let hours = total / 3_600;
+            let minutes = (total % 3_600) / 60;
+            let seconds = total % 60;
+            data.countdown = format!("{hours:02}:{minutes:02}:{seconds:02}");
+        } else {
+            data.countdown = "--:--:--".to_string();
+        }
+    }
 
     let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96);
     let scale = dpi as f64 / 96.0;
@@ -984,21 +1042,144 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
     }
 }
 
+#[cfg(target_os = "windows")]
+fn prayer_reminder_scheduler() -> &'static Mutex<PrayerReminderScheduler> {
+    PRAYER_REMINDER_SCHEDULER.get_or_init(|| Mutex::new(PrayerReminderScheduler::default()))
+}
+
+#[tauri::command]
+fn sync_prayer_reminders(enabled: bool, reminders: Vec<PrayerReminderInput>, is_arabic: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        let active_ids: HashSet<String> = reminders.iter().map(|reminder| reminder.id.clone()).collect();
+        let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
+        state.fired.retain(|id| active_ids.contains(id));
+        state.attempts.retain(|id, _| active_ids.contains(id));
+        state.enabled = enabled;
+        state.is_arabic = is_arabic;
+        state.reminders = reminders;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (enabled, reminders, is_arabic);
+}
+
+#[cfg(target_os = "windows")]
+fn process_due_prayer_reminders(app: &AppHandle) {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64;
+    let jobs = {
+        let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
+        if !state.enabled { return; }
+        let is_arabic = state.is_arabic;
+        let reminders = state.reminders.clone();
+        let mut jobs = Vec::new();
+        for reminder in &reminders {
+            if now_ms < reminder.at_ms || now_ms > reminder.at_ms + 90_000 || state.fired.contains(&reminder.id) {
+                continue;
+            }
+            let attempts = state.attempts.entry(reminder.id.clone()).or_insert((0, 0));
+            if attempts.0 >= 3 || (attempts.0 > 0 && now_ms - attempts.1 < 15_000) {
+                continue;
+            }
+            attempts.0 += 1;
+            attempts.1 = now_ms;
+            let prayer = match reminder.name.as_str() {
+                "Fajr" => ("الفجر", "Fajr"),
+                "Dhuhr" => ("الظهر", "Dhuhr"),
+                "Asr" => ("العصر", "Asr"),
+                "Maghrib" => ("المغرب", "Maghrib"),
+                "Isha" => ("العشاء", "Isha"),
+                _ => continue,
+            };
+            let title = if is_arabic { "حان وقت الصلاة" } else { "Prayer time" }.to_string();
+            let body = if is_arabic { format!("حان وقت صلاة {}", prayer.0) } else { format!("It's time for {}.", prayer.1) };
+            let open_label = if is_arabic { "فتح أذكار" } else { "Open Azkar" }.to_string();
+            jobs.push((reminder.id.clone(), title, body, open_label));
+        }
+        jobs
+    };
+
+    for (id, title, body, open_label) in jobs {
+        match show_native_prayer_notification(app.clone(), title, body, open_label) {
+            Ok(()) => {
+                let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
+                state.fired.insert(id);
+            }
+            Err(error) => eprintln!("Could not send the scheduled Azkar prayer reminder: {error}"),
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn start_native_background_worker(app: AppHandle) {
+    let _ = NATIVE_BACKGROUND_WORKER_STARTED.get_or_init(|| {
+        let app = app.clone();
+        let spawn = std::thread::Builder::new()
+            .name("azkar-native-background".to_string())
+            .spawn(move || {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{
+                    DispatchMessageW, GetMessageW, PeekMessageW, SetTimer, TranslateMessage,
+                    MSG, PM_NOREMOVE, WM_TIMER,
+                };
+                const WORKER_TIMER_ID: usize = 44;
+                let mut message: MSG = unsafe { std::mem::zeroed() };
+                unsafe {
+                    // Create the thread message queue before creating its timer.
+                    PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+                    if SetTimer(std::ptr::null_mut(), WORKER_TIMER_ID, 1_000, None) == 0 {
+                        eprintln!("Could not start Azkar's native background timer.");
+                        return;
+                    }
+                }
+                let mut last_widget_check = Instant::now();
+                let mut widget_was_enabled = false;
+                loop {
+                    let result = unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) };
+                    if result <= 0 { break; }
+                    if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == WORKER_TIMER_ID {
+                        let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
+                        if enabled {
+                            if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
+                                if let Err(error) = ensure_native_taskbar_widget() {
+                                    eprintln!("Native Azkar taskbar recovery will retry: {error}");
+                                }
+                                last_widget_check = Instant::now();
+                            }
+                        } else if widget_was_enabled {
+                            destroy_native_taskbar_widget();
+                        }
+                        widget_was_enabled = enabled;
+                        process_due_prayer_reminders(&app);
+                    } else {
+                        unsafe {
+                            TranslateMessage(&message);
+                            DispatchMessageW(&message);
+                        }
+                    }
+                }
+            });
+        if let Err(error) = spawn {
+            eprintln!("Could not start Azkar's native background worker: {error}");
+        }
+    });
+}
+
 #[tauri::command]
 fn set_taskbar_widget(app: AppHandle, enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let prewarm_app = app.clone();
-        let _ = TASKBAR_APP_HANDLE.set(app);
+        let _ = TASKBAR_APP_HANDLE.set(app.clone());
+        NATIVE_TASKBAR_WIDGET_ENABLED.store(enabled, Ordering::Release);
         if enabled {
+            let prewarm_app = app.clone();
             tauri::async_runtime::spawn(async move {
                 prewarm_prayer_calendar(prewarm_app);
             });
-            ensure_native_taskbar_widget()
-        } else {
-            destroy_native_taskbar_widget();
-            Ok(())
         }
+        // The native worker owns creation/destruction on the window's message-loop thread.
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1010,23 +1191,23 @@ fn set_taskbar_widget(app: AppHandle, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 fn update_taskbar_widget_content(
-    prayer: String,
-    prayer_key: String,
-    prayer_time: String,
-    countdown: String,
+    timeline: Vec<NativeTaskbarPrayerEntry>,
     is_arabic: bool,
     app_theme: String,
 ) {
     #[cfg(target_os = "windows")]
-    update_native_taskbar_widget_content(prayer, prayer_key, prayer_time, countdown, is_arabic, app_theme);
+    update_native_taskbar_widget_content(timeline, is_arabic, app_theme);
     #[cfg(not(target_os = "windows"))]
-    let _ = (prayer, prayer_key, prayer_time, countdown, is_arabic, app_theme);
+    let _ = (timeline, is_arabic, app_theme);
 }
 
 #[tauri::command]
 fn reposition_taskbar_widget() -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    { ensure_native_taskbar_widget() }
+    {
+        NATIVE_TASKBAR_WIDGET_ENABLED.store(true, Ordering::Release);
+        Ok(())
+    }
     #[cfg(not(target_os = "windows"))]
     { Err("The embedded taskbar indicator is currently supported on Windows only.".to_string()) }
 }
@@ -1691,6 +1872,35 @@ fn initialize_default_open_on_startup(app: &AppHandle) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn show_native_prayer_notification(
+    app: AppHandle,
+    title: String,
+    body: String,
+    open_label: String,
+) -> Result<(), String> {
+    use notify_rust::{Notification, Timeout, Urgency};
+    let mut notification = Notification::new();
+    notification
+        .app_id("com.azkar.desktop")
+        .summary(&title)
+        .body(&body)
+        .urgency(Urgency::Critical)
+        .timeout(Timeout::Never)
+        .action("open", &open_label);
+    let handle = notification
+        .show()
+        .map_err(|error| format!("Windows could not show the prayer reminder: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
+            let should_open = matches!(response, notify_rust::NotificationResponse::Default)
+                || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "open");
+            if should_open { show_main_window(&app); }
+        });
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn send_prayer_notification(
     app: AppHandle,
@@ -1699,42 +1909,11 @@ fn send_prayer_notification(
     open_label: String,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    {
-        use notify_rust::{Notification, Timeout, Urgency};
-
-        let mut notification = Notification::new();
-        notification
-            .app_id("com.azkar.desktop")
-            .summary(&title)
-            .body(&body)
-            .urgency(Urgency::Critical)
-            .timeout(Timeout::Never)
-            .action("open", &open_label);
-
-        let handle = notification
-            .show()
-            .map_err(|error| format!("Windows could not show the prayer reminder: {error}"))?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
-                let should_open = matches!(response, notify_rust::NotificationResponse::Default)
-                    || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "open");
-                if should_open {
-                    show_main_window(&app);
-                }
-            });
-        });
-        Ok(())
-    }
-
+    { show_native_prayer_notification(app, title, body, open_label) }
     #[cfg(not(target_os = "windows"))]
     {
         use tauri_plugin_notification::NotificationExt;
-        app.notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map_err(|error| error.to_string())
+        app.notification().builder().title(title).body(body).show().map_err(|error| error.to_string())
     }
 }
 
@@ -1773,6 +1952,7 @@ pub fn run() {
             set_open_on_startup,
             is_open_on_startup,
             send_prayer_notification,
+            sync_prayer_reminders,
             quit_app
         ])
         .on_window_event(|window, event| match event {
@@ -1814,7 +1994,10 @@ pub fn run() {
         })
         .setup(|app| {
             #[cfg(target_os = "windows")]
-            { let _ = TASKBAR_APP_HANDLE.set(app.handle().clone()); }
+            {
+                let _ = TASKBAR_APP_HANDLE.set(app.handle().clone());
+                start_native_background_worker(app.handle().clone());
+            }
             initialize_default_open_on_startup(app.handle());
             let startup_launch = std::env::args().any(|arg| arg == "--azkar-startup");
 
