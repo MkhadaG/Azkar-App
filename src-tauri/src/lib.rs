@@ -423,6 +423,9 @@ fn destroy_native_taskbar_widget() {
         let hwnd = data.hwnd as windows_sys::Win32::Foundation::HWND;
         data.hwnd = 0;
         data.taskbar = 0;
+        data.hovered = false;
+        data.suppress_hover_until_leave = false;
+        data.calendar_outside_since = None;
         hwnd
     };
     unsafe {
@@ -1034,6 +1037,8 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
                     data.hwnd = 0;
                     data.taskbar = 0;
                     data.hovered = false;
+                    data.suppress_hover_until_leave = false;
+                    data.calendar_outside_since = None;
                 }
             }
             0
