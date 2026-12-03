@@ -128,6 +128,8 @@ static PRAYER_REMINDER_SCHEDULER: OnceLock<Mutex<PrayerReminderScheduler>> = Onc
 static NATIVE_BACKGROUND_WORKER_STARTED: OnceLock<()> = OnceLock::new();
 #[cfg(target_os = "windows")]
 static NATIVE_TASKBAR_WIDGET_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static NATIVE_TASKBAR_RECOVERY_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "windows")]
 #[derive(Clone)]
@@ -1118,6 +1120,30 @@ fn process_due_prayer_reminders(app: &AppHandle) {
 }
 
 #[cfg(target_os = "windows")]
+fn schedule_native_taskbar_recovery(app: AppHandle) -> Result<(), String> {
+    if NATIVE_TASKBAR_RECOVERY_PENDING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+
+    let scheduled = app.run_on_main_thread(|| {
+        if NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire) {
+            if let Err(error) = ensure_native_taskbar_widget() {
+                eprintln!("Native Azkar taskbar recovery will retry: {error}");
+            }
+        } else {
+            destroy_native_taskbar_widget();
+        }
+        NATIVE_TASKBAR_RECOVERY_PENDING.store(false, Ordering::Release);
+    });
+
+    if let Err(error) = scheduled {
+        NATIVE_TASKBAR_RECOVERY_PENDING.store(false, Ordering::Release);
+        return Err(format!("Could not schedule taskbar recovery on the UI thread: {error}"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
 fn start_native_background_worker(app: AppHandle) {
     let _ = NATIVE_BACKGROUND_WORKER_STARTED.get_or_init(|| {
         let app = app.clone();
@@ -1145,15 +1171,11 @@ fn start_native_background_worker(app: AppHandle) {
                     if result <= 0 { break; }
                     if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == WORKER_TIMER_ID {
                         let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
-                        if enabled {
-                            if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
-                                if let Err(error) = ensure_native_taskbar_widget() {
-                                    eprintln!("Native Azkar taskbar recovery will retry: {error}");
-                                }
-                                last_widget_check = Instant::now();
+                        if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
+                            if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
+                                eprintln!("Native Azkar taskbar recovery will retry: {error}");
                             }
-                        } else if widget_was_enabled {
-                            destroy_native_taskbar_widget();
+                            last_widget_check = Instant::now();
                         }
                         widget_was_enabled = enabled;
                         process_due_prayer_reminders(&app);
@@ -1183,8 +1205,7 @@ fn set_taskbar_widget(app: AppHandle, enabled: bool) -> Result<(), String> {
                 prewarm_prayer_calendar(prewarm_app);
             });
         }
-        // The native worker owns creation/destruction on the window's message-loop thread.
-        Ok(())
+        schedule_native_taskbar_recovery(app)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1211,7 +1232,11 @@ fn reposition_taskbar_widget() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         NATIVE_TASKBAR_WIDGET_ENABLED.store(true, Ordering::Release);
-        Ok(())
+        if let Some(app) = TASKBAR_APP_HANDLE.get().cloned() {
+            schedule_native_taskbar_recovery(app)
+        } else {
+            Err("Azkar's native taskbar service is not ready yet.".to_string())
+        }
     }
     #[cfg(not(target_os = "windows"))]
     { Err("The embedded taskbar indicator is currently supported on Windows only.".to_string()) }
