@@ -1171,11 +1171,17 @@ fn start_native_background_worker(app: AppHandle) {
                     if result <= 0 { break; }
                     if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == WORKER_TIMER_ID {
                         let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
-                        if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
-                            if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
-                                eprintln!("Native Azkar taskbar recovery will retry: {error}");
+                        if enabled {
+                            if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
+                                if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
+                                    eprintln!("Native Azkar taskbar recovery will retry: {error}");
+                                }
+                                last_widget_check = Instant::now();
                             }
-                            last_widget_check = Instant::now();
+                        } else if widget_was_enabled {
+                            if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
+                                eprintln!("Could not remove the disabled Azkar taskbar widget: {error}");
+                            }
                         }
                         widget_was_enabled = enabled;
                         process_due_prayer_reminders(&app);
