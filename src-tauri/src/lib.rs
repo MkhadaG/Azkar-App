@@ -1102,14 +1102,14 @@ fn process_due_prayer_reminders(app: &AppHandle) {
             };
             let title = if is_arabic { "حان وقت الصلاة" } else { "Prayer time" }.to_string();
             let body = if is_arabic { format!("حان وقت صلاة {}", prayer.0) } else { format!("It's time for {}.", prayer.1) };
-            let open_label = if is_arabic { "فتح أذكار" } else { "Open Azkar" }.to_string();
-            jobs.push((reminder.id.clone(), title, body, open_label));
+            let dismiss_label = if is_arabic { "إغلاق" } else { "Dismiss" }.to_string();
+            jobs.push((reminder.id.clone(), title, body, dismiss_label));
         }
         jobs
     };
 
-    for (id, title, body, open_label) in jobs {
-        match show_native_prayer_notification(app.clone(), title, body, open_label) {
+    for (id, title, body, dismiss_label) in jobs {
+        match show_native_prayer_notification(app.clone(), title, body, dismiss_label, "dismiss".to_string()) {
             Ok(()) => {
                 let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
                 state.fired.insert(id);
@@ -1914,7 +1914,8 @@ fn show_native_prayer_notification(
     app: AppHandle,
     title: String,
     body: String,
-    open_label: String,
+    button_label: String,
+    button_action: String,
 ) -> Result<(), String> {
     use notify_rust::{Notification, Timeout, Urgency};
     let mut notification = Notification::new();
@@ -1924,7 +1925,7 @@ fn show_native_prayer_notification(
         .body(&body)
         .urgency(Urgency::Critical)
         .timeout(Timeout::Never)
-        .action("open", &open_label);
+        .action(&button_action, &button_label);
     let handle = notification
         .show()
         .map_err(|error| format!("Windows could not show the prayer reminder: {error}"))?;
@@ -1946,7 +1947,7 @@ fn send_prayer_notification(
     open_label: String,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    { show_native_prayer_notification(app, title, body, open_label) }
+    { show_native_prayer_notification(app, title, body, open_label, "open".to_string()) }
     #[cfg(not(target_os = "windows"))]
     {
         use tauri_plugin_notification::NotificationExt;
