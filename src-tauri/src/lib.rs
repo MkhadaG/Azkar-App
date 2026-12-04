@@ -1154,22 +1154,23 @@ fn start_native_background_worker(app: AppHandle) {
                     DispatchMessageW, GetMessageW, PeekMessageW, SetTimer, TranslateMessage,
                     MSG, PM_NOREMOVE, WM_TIMER,
                 };
-                const WORKER_TIMER_ID: usize = 44;
                 let mut message: MSG = unsafe { std::mem::zeroed() };
-                unsafe {
+                let worker_timer_id = unsafe {
                     // Create the thread message queue before creating its timer.
                     PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-                    if SetTimer(std::ptr::null_mut(), WORKER_TIMER_ID, 1_000, None) == 0 {
-                        eprintln!("Could not start Azkar's native background timer.");
-                        return;
-                    }
+                    // With a NULL HWND, Windows generates the timer ID and returns it.
+                    SetTimer(std::ptr::null_mut(), 0, 1_000, None)
+                };
+                if worker_timer_id == 0 {
+                    eprintln!("Could not start Azkar's native background timer.");
+                    return;
                 }
                 let mut last_widget_check = Instant::now();
                 let mut widget_was_enabled = false;
                 loop {
                     let result = unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) };
                     if result <= 0 { break; }
-                    if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == WORKER_TIMER_ID {
+                    if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == worker_timer_id {
                         let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
                         if enabled {
                             if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
