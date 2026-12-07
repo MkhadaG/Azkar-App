@@ -64,6 +64,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
+  const selectedRangeRef = useRef<Range | null>(null);
   const ayahElements = useRef(new Map<string, HTMLSpanElement>());
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -115,6 +116,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   useEffect(() => {
     setSelectedAyah(null);
     selectedAyahElement.current = null;
+    selectedRangeRef.current = null;
     setHoveredAyahKey(null);
     setPopoverPosition(null);
     setTafsirOpen(false);
@@ -148,10 +150,15 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     const updatePosition = () => {
       const element = selectedAyahElement.current;
       if (!element) return;
-      const rect = element.getBoundingClientRect();
-      const width = 232;
+      const rangeRect = selectedRangeRef.current?.getBoundingClientRect();
+      const rect = rangeRect && rangeRect.width > 0 && rangeRect.height > 0
+        ? rangeRect
+        : element.getBoundingClientRect();
+      const width = 252;
       const left = Math.max(8 + width / 2, Math.min(window.innerWidth - 8 - width / 2, rect.left + rect.width / 2));
-      setPopoverPosition({ left, top: Math.max(12, rect.top - 62) });
+      const above = rect.top - 58;
+      const top = above >= 8 ? above : Math.min(window.innerHeight - 56, rect.bottom + 12);
+      setPopoverPosition({ left, top });
     };
     const frame = window.requestAnimationFrame(updatePosition);
     window.addEventListener("resize", updatePosition);
@@ -171,6 +178,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       if (target.closest(".quran-ayah, .ayah-action-popover")) return;
       setSelectedAyah(null);
       selectedAyahElement.current = null;
+      selectedRangeRef.current = null;
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -197,6 +205,14 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
 
   function selectAyah(ayah: QuranPageVerse, element: HTMLSpanElement) {
     const selected = selectedAyahFromVerse(ayah);
+    const selection = window.getSelection();
+    const focusNode = selection?.focusNode;
+    const focusElement = focusNode instanceof Element ? focusNode : focusNode?.parentElement;
+    selectedRangeRef.current = selection && !selection.isCollapsed &&
+      selection.toString().trim().length > 0 && selection.rangeCount > 0 &&
+      focusElement?.closest(".quran-ayah") === element
+      ? selection.getRangeAt(0).cloneRange()
+      : null;
     selectedAyahElement.current = element;
     setSelectedAyah(selected);
     setAudioError("");
@@ -208,6 +224,22 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         ? current
         : { ...current, quranSurah: selected.surahNumber, quranAyah: selected.numberInSurah, quranPage: selected.page }
     ));
+  }
+
+  function handleTextSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.toString().trim() || selection.rangeCount === 0) return;
+
+    const focusNode = selection.focusNode;
+    const focusElement = focusNode instanceof Element ? focusNode : focusNode?.parentElement;
+    const element = focusElement?.closest<HTMLSpanElement>(".quran-ayah");
+    const key = element?.dataset.ayahKey;
+    if (!element || !key || !pageData) return;
+
+    const ayah = pageData.ayahs.find((item) =>
+      `${item.surah.number}:${item.numberInSurah}` === key,
+    );
+    if (ayah) selectAyah(ayah, element);
   }
 
   async function openFullscreen() {
@@ -285,6 +317,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     setPendingScrollKey(`${readingMark.surah}:${readingMark.ayah}`);
     setSelectedAyah(null);
     selectedAyahElement.current = null;
+    selectedRangeRef.current = null;
     setPopoverPosition(null);
     setShowSaved(false);
     onChange((current) => ({
@@ -316,6 +349,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           event.preventDefault();
           setSelectedAyah(null);
           selectedAyahElement.current = null;
+          selectedRangeRef.current = null;
           return;
         }
         if (fullscreen) {
@@ -360,7 +394,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
             <span>{pageData.ayahs[0]?.surah.name}</span>
             <span dir="ltr">{pageLabel}</span>
           </div>
-          <div className="mushaf-text-flow" dir="rtl">
+          <div className="mushaf-text-flow" dir="rtl" onMouseUp={handleTextSelection}>
             {pageData.ayahs.map((ayah) => {
               const key = `${ayah.surah.number}:${ayah.numberInSurah}`;
               const marked = readingMark?.surah === ayah.surah.number && readingMark.ayah === ayah.numberInSurah;
@@ -385,6 +419,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
                       }
                     }}
                     className={`quran-ayah${highlighted ? " is-highlighted" : ""}${marked ? " is-marked" : ""}`}
+                    data-ayah-key={key}
                     role="button"
                     tabIndex={0}
                     aria-pressed={selectedAyah?.key === key}
