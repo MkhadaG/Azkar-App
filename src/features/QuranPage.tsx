@@ -72,6 +72,9 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
   const bookmarked = state.quranBookmarks.includes(bookmarkKey);
   const readingMark = state.quranReadingMark;
+  const selectedAyahIsMarked = !!selectedAyah && !!readingMark &&
+    readingMark.surah === selectedAyah.surahNumber &&
+    readingMark.ayah === selectedAyah.numberInSurah;
 
   useEffect(() => {
     let active = true;
@@ -303,13 +306,22 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
 
   function markSelectedAyah() {
     if (!selectedAyah) return;
-    onChange((current) => ({
-      ...current,
-      quranSurah: selectedAyah.surahNumber,
-      quranAyah: selectedAyah.numberInSurah,
-      quranPage: selectedAyah.page,
-      quranReadingMark: { surah: selectedAyah.surahNumber, ayah: selectedAyah.numberInSurah, page: selectedAyah.page },
-    }));
+    onChange((current) => {
+      const existingMark = current.quranReadingMark;
+      const isAlreadyMarked = existingMark !== null &&
+        existingMark.surah === selectedAyah.surahNumber &&
+        existingMark.ayah === selectedAyah.numberInSurah;
+
+      return {
+        ...current,
+        quranSurah: selectedAyah.surahNumber,
+        quranAyah: selectedAyah.numberInSurah,
+        quranPage: selectedAyah.page,
+        quranReadingMark: isAlreadyMarked
+          ? null
+          : { surah: selectedAyah.surahNumber, ayah: selectedAyah.numberInSurah, page: selectedAyah.page },
+      };
+    });
   }
 
   function returnToReadingMark() {
@@ -492,9 +504,15 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         <span>شرح</span>
       </button>
       <span className="ayah-action-divider" aria-hidden="true" />
-      <button type="button" className="ayah-action-button" onClick={markSelectedAyah} title={ar ? "حفظ علامة القراءة" : "Save reading mark"}>
-        <Icon name="bookmark" size={16} />
-        <span>علامة</span>
+      <button
+        type="button"
+        className="ayah-action-button"
+        onClick={markSelectedAyah}
+        title={selectedAyahIsMarked ? (ar ? "إزالة علامة القراءة" : "Remove reading mark") : (ar ? "حفظ علامة القراءة" : "Save reading mark")}
+        aria-pressed={selectedAyahIsMarked}
+      >
+        <Icon name={selectedAyahIsMarked ? "bookmark" : "bookmarkOutline"} size={16} />
+        <span>{selectedAyahIsMarked ? (ar ? "إزالة" : "Remove") : (ar ? "علامة" : "Mark")}</span>
       </button>
       <span className="ayah-action-divider" aria-hidden="true" />
       <button type="button" className="ayah-action-button" onClick={() => void playSelectedAyah()} title={ar ? "استماع إلى الآية" : "Play recitation"}>

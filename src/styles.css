@@ -18,6 +18,13 @@
   font-weight: 400;
   font-display: swap;
 }
+@font-face {
+  font-family: "Azkar Quran";
+  src: url("./assets/amiri-quran.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root,
 :root[data-theme="light"] {
@@ -906,31 +913,51 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 }
 
 
-/* Interactive Quran verses */
+/* Quran reader typography and selectable verses */
 .mushaf-sheet.mushaf-text-sheet {
   display: block;
   overflow: auto;
-  padding: clamp(22px, 3.2vw, 42px) clamp(18px, 4vw, 48px);
+  padding: clamp(22px, 3vw, 40px) clamp(20px, 4.2vw, 58px);
+  border: 1px solid rgba(150, 125, 78, .42);
   border-radius: 15px;
-  background: linear-gradient(135deg, #fbf6e9 0%, #f6eedc 100%);
+  background: linear-gradient(145deg, #fcf8ed 0%, #f7f0e1 100%);
   box-shadow:
-    inset 0 0 0 5px rgba(255,255,255,.30),
-    inset 0 0 0 6px rgba(164,135,80,.22),
-    0 10px 24px rgba(40,30,10,.12);
+    inset 0 0 0 5px rgba(255,255,255,.36),
+    inset 0 0 0 6px rgba(164,135,80,.19),
+    0 10px 24px rgba(40,30,10,.13);
   scrollbar-color: #b7a77b transparent;
 }
-.mushaf-text-scroll { width: 100%; min-height: 100%; color: #2e281e; }
+.mushaf-text-scroll {
+  width: min(100%, 1120px);
+  min-height: 100%;
+  margin-inline: auto;
+  color: #2d281f;
+}
 .mushaf-text-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 0 14px;
+  padding: 0 4px 12px;
   margin-bottom: 18px;
-  border-bottom: 1px solid rgba(115, 91, 48, .2);
-  color: #766647;
-  font-size: 13px;
-  font-weight: 700;
+  border-bottom: 1px solid rgba(115, 91, 48, .18);
+  color: #88744f;
+  font-size: 12px;
+  font-weight: 600;
+}
+.mushaf-text-header span:first-child {
+  color: #645131;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: 1.2em;
+  font-weight: 400;
+}
+.mushaf-text-header span:last-child {
+  padding: 3px 10px;
+  border: 1px solid rgba(137, 111, 63, .18);
+  border-radius: 20px;
+  background: rgba(164, 135, 80, .07);
+  color: #786747;
+  font-variant-numeric: tabular-nums;
 }
 .mushaf-text-flow {
   direction: rtl;
@@ -939,25 +966,41 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   cursor: text;
   text-align: justify;
   text-align-last: right;
-  font-family: "Azkar Amiri", "IBM Plex Sans Arabic", serif;
-  font-size: clamp(21px, 2.2vw, 29px);
-  line-height: 2.25;
-  color: #282319;
-  overflow-wrap: anywhere;
+  text-justify: inter-word;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: clamp(23px, 2.45vw, 32px);
+  font-weight: 400;
+  line-height: 2.05;
+  color: #29251e;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-kerning: normal;
+  font-feature-settings: "ccmp" 1, "mark" 1, "mkmk" 1, "rlig" 1, "calt" 1;
 }
 .mushaf-surah-heading {
   display: block;
-  margin: 22px 0 8px;
-  color: #5b492d;
-  font-size: .82em;
-  font-weight: 700;
+  width: max-content;
+  max-width: 100%;
+  margin: 18px auto 10px;
+  padding: 5px 28px;
+  border: 1px solid rgba(143, 116, 65, .24);
+  border-radius: 28px;
+  background: rgba(164, 135, 80, .075);
+  color: #604d2d;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: .76em;
+  font-weight: 400;
+  line-height: 1.8;
   text-align: center;
 }
 .mushaf-bismillah {
   display: block;
-  margin: 0 0 10px;
-  color: #59482d;
-  font-size: .9em;
+  margin: 2px 0 16px;
+  color: #58472e;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: 1.02em;
+  font-weight: 400;
+  line-height: 2.05;
   text-align: center;
 }
 .quran-ayah-wrap { display: inline; }
@@ -965,10 +1008,10 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   display: inline;
   user-select: text;
   -webkit-user-select: text;
-  padding: 2px 3px;
-  margin: 0 1px;
+  padding: 1px 3px;
+  margin: 0;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   color: inherit;
   background: transparent;
   cursor: text;
@@ -980,17 +1023,17 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-ayah:hover,
 .quran-ayah:focus-visible,
 .quran-ayah.is-highlighted {
-  background: rgba(22, 163, 74, 0.14);
-  border-color: rgba(22, 163, 74, .42);
+  background: rgba(22, 163, 74, .12);
+  border-color: rgba(22, 163, 74, .30);
 }
-.quran-ayah:focus-visible { box-shadow: 0 0 0 2px rgba(22, 163, 74, .2); }
+.quran-ayah:focus-visible { box-shadow: 0 0 0 2px rgba(22, 163, 74, .18); }
 .quran-ayah.is-marked {
-  background: rgba(22, 163, 74, .16);
-  border-color: rgba(22, 163, 74, .50);
+  background: rgba(22, 163, 74, .17);
+  border-color: rgba(22, 163, 74, .52);
   box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .055);
 }
 .quran-ayah.is-marked.is-highlighted,
-.quran-ayah.is-marked:hover { background: rgba(22, 163, 74, .20); }
+.quran-ayah.is-marked:hover { background: rgba(22, 163, 74, .21); }
 .mushaf-text-flow::selection,
 .mushaf-text-flow *::selection {
   background: rgba(22, 163, 74, .24);
@@ -998,11 +1041,15 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 }
 .quran-ayah-symbol {
   display: inline;
-  padding-inline: 5px;
-  color: #927b4d;
-  font-family: "Azkar Amiri", "IBM Plex Sans Arabic", serif;
-  font-size: .76em;
+  margin-inline: .14em;
+  padding-inline: .22em;
+  color: #168044;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: .69em;
+  font-weight: 400;
+  line-height: inherit;
   white-space: nowrap;
+  vertical-align: .08em;
 }
 .quran-reading-marker {
   display: inline-flex;
@@ -1121,8 +1168,8 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   font-size: 11px;
 }
 @media (max-width: 600px) {
-  .mushaf-sheet.mushaf-text-sheet { padding: 20px 14px; }
-  .mushaf-text-flow { font-size: 21px; line-height: 2.05; }
+  .mushaf-sheet.mushaf-text-sheet { padding: 18px 14px; }
+  .mushaf-text-flow { font-size: clamp(21px, 5vw, 25px); line-height: 2; }
   .ayah-action-popover { min-height: 42px; }
   .ayah-action-button { min-width: 60px; padding: 7px 8px; font-size: 12px; }
   .quran-tafsir-dialog { padding: 18px; }
