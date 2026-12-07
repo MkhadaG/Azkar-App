@@ -68,12 +68,8 @@ fn apply_square_window_region<W: raw_window_handle::HasWindowHandle>(
 
 #[cfg(target_os = "windows")]
 mod taskbar_icons;
-mod native_prayer_calendar;
 
 fn show_main_window(app: &AppHandle) {
-    if native_prayer_calendar::is_open() {
-        native_prayer_calendar::close(app.clone());
-    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -445,20 +441,9 @@ fn destroy_native_taskbar_widget() {
 #[cfg(target_os = "windows")]
 fn update_native_taskbar_widget_content(
     timeline: Vec<NativeTaskbarPrayerEntry>,
-    today_entries: Vec<NativeTaskbarPrayerEntry>,
-    location_name: String,
-    date_label: String,
     is_arabic: bool,
     app_theme: String,
 ) {
-    native_prayer_calendar::update(
-        timeline.clone(),
-        today_entries,
-        location_name,
-        date_label,
-        is_arabic,
-        app_theme.clone(),
-    );
     let hwnd = {
         let mut data = native_taskbar_widget_data()
             .lock()
@@ -871,7 +856,7 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
                     let data = native_taskbar_widget_data()
                         .lock()
                         .unwrap_or_else(|error| error.into_inner());
-                    !data.suppress_hover_until_leave && !native_prayer_calendar::is_open()
+                    !data.suppress_hover_until_leave && !PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
                 };
                 // Arm a real delayed hover notification. Do not open the flyout
                 // on WM_MOUSEMOVE: that fires immediately and can flicker as
@@ -896,7 +881,7 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
                 data.hovered && !data.suppress_hover_until_leave
-                    && !native_prayer_calendar::is_open()
+                    && !PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
             };
             let mut tracking: TRACKMOUSEEVENT = std::mem::zeroed();
             tracking.cbSize = std::mem::size_of::<TRACKMOUSEEVENT>() as u32;
@@ -961,11 +946,15 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
         }
         WM_LBUTTONUP => {
             let app = TASKBAR_APP_HANDLE.get().cloned();
+            let visible = app.as_ref()
+                .and_then(|handle| handle.get_webview_window("prayer-calendar"))
+                .and_then(|window| window.is_visible().ok())
+                .unwrap_or(false);
             let theme = {
                 let mut data = native_taskbar_widget_data()
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
-                let currently_open = native_prayer_calendar::is_open();
+                let currently_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) || visible;
                 data.suppress_hover_until_leave = currently_open;
                 data.app_theme.clone()
             };
@@ -1016,7 +1005,7 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
                         // Re-arm both native hover and leave notifications even
                         // when this safety timer detects an entry Explorer did
                         // not deliver as WM_MOUSEMOVE.
-                        let should_hover_open = !suppressed && !native_prayer_calendar::is_open();
+                        let should_hover_open = !suppressed && !PRAYER_CALENDAR_OPEN.load(Ordering::Acquire);
                         let mut tracking: TRACKMOUSEEVENT = std::mem::zeroed();
                         tracking.cbSize = std::mem::size_of::<TRACKMOUSEEVENT>() as u32;
                         tracking.dwFlags = TME_LEAVE | (if should_hover_open { TME_HOVER } else { 0 });
@@ -1169,8 +1158,10 @@ fn start_native_background_worker(app: AppHandle) {
             .spawn(move || {
                 let mut last_widget_check = Instant::now();
                 let mut widget_was_enabled = false;
+
                 loop {
                     std::thread::sleep(Duration::from_secs(1));
+
                     let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
                     if enabled {
                         if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
@@ -1185,6 +1176,7 @@ fn start_native_background_worker(app: AppHandle) {
                         }
                     }
                     widget_was_enabled = enabled;
+
                     process_due_prayer_reminders(&app);
                 }
             });
@@ -1213,18 +1205,13 @@ fn set_taskbar_widget(app: AppHandle, enabled: bool) -> Result<(), String> {
 #[tauri::command]
 fn update_taskbar_widget_content(
     timeline: Vec<NativeTaskbarPrayerEntry>,
-    today_entries: Vec<NativeTaskbarPrayerEntry>,
-    location_name: String,
-    date_label: String,
     is_arabic: bool,
     app_theme: String,
 ) {
     #[cfg(target_os = "windows")]
-    update_native_taskbar_widget_content(
-        timeline, today_entries, location_name, date_label, is_arabic, app_theme,
-    );
+    update_native_taskbar_widget_content(timeline, is_arabic, app_theme);
     #[cfg(not(target_os = "windows"))]
-    let _ = (timeline, today_entries, location_name, date_label, is_arabic, app_theme);
+    let _ = (timeline, is_arabic, app_theme);
 }
 
 #[tauri::command]
@@ -1362,6 +1349,52 @@ fn prayer_calendar_position(_app: &AppHandle) -> (f64, f64) {
     (700.0, 350.0)
 }
 
+fn prayer_calendar_background(_theme: &str) -> Color {
+    // Keep the flyout's outer acrylic surface consistent with the system-tray popup.
+    // The prayer content itself still follows the selected app theme.
+    Color(8, 9, 12, 182)
+}
+
+
+fn style_prayer_calendar_window(window: &tauri::WebviewWindow, theme: &str) -> Result<(), String> {
+    // Use the same native Acrylic backdrop as the system-tray flyout, with a
+    // theme-aware tint. The WebView itself stays transparent so DWM can blur
+    // the desktop behind the glossy panel.
+    let (background, theme_name) = if theme == "light" {
+        (prayer_calendar_background("light"), "light")
+    } else {
+        (prayer_calendar_background("dark"), "dark")
+    };
+    window.set_background_color(Some(background)).map_err(|error| error.to_string())?;
+    let effect_color = if theme == "light" { background } else { Color(8, 9, 12, 154) };
+    let _ = window.set_effects(
+        EffectsBuilder::new()
+            .effect(Effect::Acrylic)
+            .color(effect_color)
+            .build(),
+    );
+    #[cfg(target_os = "windows")]
+    if let Ok(size) = window.outer_size() {
+        apply_square_window_region(window, size.width, size.height);
+    }
+    let script = format!(
+        "document.documentElement.dataset.theme = '{}'; document.documentElement.style.backgroundColor = 'transparent'; if (document.body) document.body.style.backgroundColor = 'transparent'; const root = document.getElementById('root'); if (root) root.style.backgroundColor = 'transparent'; window.dispatchEvent(new CustomEvent('azkar-prayer-calendar-theme', {{ detail: '{}' }}));",
+        theme_name, theme_name
+    );
+    let _ = window.eval(&script);
+    Ok(())
+}
+
+static PRAYER_CALENDAR_TOGGLE_BUSY: AtomicBool = AtomicBool::new(false);
+static PRAYER_CALENDAR_OPEN: AtomicBool = AtomicBool::new(false);
+
+struct PrayerCalendarToggleGuard;
+impl Drop for PrayerCalendarToggleGuard {
+    fn drop(&mut self) {
+        PRAYER_CALENDAR_TOGGLE_BUSY.store(false, Ordering::Release);
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn cursor_is_over_taskbar_widget(_app: &AppHandle) -> bool {
     use windows_sys::Win32::Foundation::POINT;
@@ -1371,30 +1404,64 @@ fn cursor_is_over_taskbar_widget(_app: &AppHandle) -> bool {
     unsafe { if GetCursorPos(&mut point) == 0 { return false; } }
     point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom
 }
+
 #[cfg(not(target_os = "windows"))]
 fn cursor_is_over_taskbar_widget(_app: &AppHandle) -> bool { false }
 
+// Window handle of the prayer calendar flyout, stored whenever it is shown.
+// The watcher reads it directly, so it never has to call into Tauri from the
+// widget's message loop.
 #[cfg(target_os = "windows")]
-fn prayer_calendar_is_visible() -> bool { native_prayer_calendar::is_visible() }
-#[cfg(not(target_os = "windows"))]
-fn prayer_calendar_is_visible() -> bool { false }
+static PRAYER_CALENDAR_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
+#[cfg(target_os = "windows")]
+fn remember_prayer_calendar_hwnd(hwnd: isize) {
+    PRAYER_CALENDAR_HWND.store(hwnd, Ordering::Release);
+}
+
+#[cfg(target_os = "windows")]
+fn prayer_calendar_is_visible() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+    let hwnd = PRAYER_CALENDAR_HWND.load(Ordering::Acquire);
+    hwnd != 0 && unsafe { IsWindowVisible(hwnd as _) } != 0
+}
+
+// The taskbar item and the flyout form one hover region, like the Windows 11
+// weather flyout. True while the pointer is on the taskbar item, on the flyout,
+// or on the short gap between them.
 #[cfg(target_os = "windows")]
 fn cursor_is_over_calendar_flyout() -> bool {
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+
     let mut point = POINT { x: 0, y: 0 };
-    if unsafe { GetCursorPos(&mut point) } == 0 { return false; }
+    if unsafe { GetCursorPos(&mut point) } == 0 {
+        return false;
+    }
     let contains = |rect: &RECT| {
         point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom
     };
+
     let Some(widget) = native_taskbar_widget_rect() else { return false; };
-    if contains(&widget) { return true; }
-    let flyout_hwnd = native_prayer_calendar::hwnd();
-    if flyout_hwnd == 0 { return false; }
+    if contains(&widget) {
+        return true;
+    }
+
+    let flyout_hwnd = PRAYER_CALENDAR_HWND.load(Ordering::Acquire);
+    if flyout_hwnd == 0 {
+        return false;
+    }
     let mut flyout: RECT = unsafe { std::mem::zeroed() };
-    if unsafe { GetWindowRect(flyout_hwnd as _, &mut flyout) } == 0 { return false; }
-    if contains(&flyout) { return true; }
+    if unsafe { GetWindowRect(flyout_hwnd as _, &mut flyout) } == 0 {
+        return false;
+    }
+    if contains(&flyout) {
+        return true;
+    }
+
+    // The flyout sits a few pixels above the taskbar, so the pointer crosses a
+    // small gap when moving from the taskbar item up to the flyout. Count that
+    // gap as part of the same region, across the flyout's width.
     let gap = if flyout.bottom <= widget.top {
         Some((flyout.bottom, widget.top))
     } else if flyout.top >= widget.bottom {
@@ -1403,81 +1470,286 @@ fn cursor_is_over_calendar_flyout() -> bool {
         None
     };
     match gap {
-        Some((top, bottom)) => point.x >= flyout.left && point.x < flyout.right && point.y >= top && point.y < bottom,
+        Some((top, bottom)) => {
+            point.x >= flyout.left && point.x < flyout.right && point.y >= top && point.y < bottom
+        }
         None => false,
     }
 }
-#[cfg(not(target_os = "windows"))]
-fn cursor_is_over_calendar_flyout() -> bool { false }
+
+// Temporary diagnostic: the hover and close decisions are appended to
+// %TEMP%\azkar-flyout.log so a failure on a real machine can be inspected.
+#[cfg(target_os = "windows")]
+fn flyout_trace(message: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("azkar-flyout.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis())
+            .unwrap_or(0);
+        let _ = writeln!(file, "{millis} {message}");
+    }
+}
 
 #[cfg(target_os = "windows")]
-fn flyout_trace(_message: &str) {}
-#[cfg(target_os = "windows")]
-fn describe_calendar_region() -> String { "native flyout".to_string() }
+fn describe_calendar_region() -> String {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
 
+    fn rect_text(rect: &RECT) -> String {
+        format!("{},{},{},{}", rect.left, rect.top, rect.right, rect.bottom)
+    }
+
+    let mut point = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut point) };
+    let taskbar_item = native_taskbar_widget_rect()
+        .map(|rect| rect_text(&rect))
+        .unwrap_or_else(|| "none".to_string());
+    let flyout_hwnd = PRAYER_CALENDAR_HWND.load(Ordering::Acquire);
+    let mut flyout: RECT = unsafe { std::mem::zeroed() };
+    let flyout_text = if flyout_hwnd != 0 && unsafe { GetWindowRect(flyout_hwnd as _, &mut flyout) } != 0 {
+        rect_text(&flyout)
+    } else {
+        "none".to_string()
+    };
+    format!(
+        "cursor={},{} taskbar_item={} flyout={} flyout_visible={}",
+        point.x,
+        point.y,
+        taskbar_item,
+        flyout_text,
+        prayer_calendar_is_visible()
+    )
+}
+
+// Runs every 50 ms on the widget's own thread for as long as the widget exists.
+// While the flyout is visible and the pointer is outside the hover region, the
+// flyout is closed after a short grace period. Visibility and cursor position are
+// read directly, so this does not depend on mouse-leave messages arriving.
 #[cfg(target_os = "windows")]
 fn watch_prayer_calendar_flyout() {
     let outside = prayer_calendar_is_visible() && !cursor_is_over_calendar_flyout();
-    let expired = {
+
+    // Decide under the lock, then log and act after releasing it. The helpers
+    // above take the same lock, so calling them while holding it would deadlock.
+    let (left_region, returned, expired) = {
         let mut data = native_taskbar_widget_data()
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         if !outside {
-            data.calendar_outside_since = None;
-            false
+            (false, data.calendar_outside_since.take().is_some(), false)
         } else {
             match data.calendar_outside_since {
                 None => {
-                    data.calendar_outside_since = Some(Instant::now());
-                    false
+                    data.calendar_outside_since = Some(std::time::Instant::now());
+                    (true, false, false)
                 }
-                Some(since) if since.elapsed() >= Duration::from_millis(NATIVE_TASKBAR_CALENDAR_CLOSE_GRACE_MS) => {
+                Some(since)
+                    if since.elapsed()
+                        >= std::time::Duration::from_millis(NATIVE_TASKBAR_CALENDAR_CLOSE_GRACE_MS) =>
+                {
                     data.calendar_outside_since = None;
-                    true
+                    (false, false, true)
                 }
-                Some(_) => false,
+                Some(_) => (false, false, false),
             }
         }
     };
-    if expired { dismiss_prayer_calendar_on_widget_leave(); }
+
+    if left_region {
+        flyout_trace(&format!("pointer left taskbar item and flyout: {}", describe_calendar_region()));
+    }
+    if returned {
+        flyout_trace("pointer returned to taskbar item or flyout");
+    }
+    if expired {
+        flyout_trace(&format!("grace elapsed, closing flyout: {}", describe_calendar_region()));
+        dismiss_prayer_calendar_on_widget_leave();
+    }
 }
-#[cfg(not(target_os = "windows"))]
-fn watch_prayer_calendar_flyout() {}
+
+#[cfg(target_os = "windows")]
+fn hide_prayer_calendar_flyout_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    let hwnd = PRAYER_CALENDAR_HWND.load(Ordering::Acquire);
+    if hwnd != 0 {
+        unsafe { ShowWindow(hwnd as _, SW_HIDE) };
+    }
+}
 
 #[cfg(target_os = "windows")]
 fn dismiss_prayer_calendar_on_widget_leave() {
-    if !prayer_calendar_is_visible() { return; }
+    if !prayer_calendar_is_visible() {
+        return;
+    }
+    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
     if let Some(app) = TASKBAR_APP_HANDLE.get().cloned() {
-        native_prayer_calendar::close(app);
+        // Hide through Tauri's runtime, never directly from the native WndProc.
+        tauri::async_runtime::spawn(async move {
+            close_prayer_calendar(app);
+            // Fallback: if Tauri's hide did not take effect, hide the window
+            // directly. This runs on the worker thread, not the WndProc.
+            if prayer_calendar_is_visible() {
+                flyout_trace("Tauri hide did not hide the flyout; hiding it directly");
+                hide_prayer_calendar_flyout_window();
+            }
+            flyout_trace(&format!(
+                "hide finished, flyout still visible: {}",
+                prayer_calendar_is_visible()
+            ));
+        });
     }
 }
+
 #[cfg(not(target_os = "windows"))]
 fn dismiss_prayer_calendar_on_widget_leave() {}
 
-async fn open_prayer_calendar(app: AppHandle, theme: String, _activate: bool) -> Result<(), String> {
-    native_prayer_calendar::open(app, theme)
+fn build_prayer_calendar_window(app: &AppHandle, safe_theme: &str, activate: bool) -> Result<tauri::WebviewWindow, String> {
+    let (x, y) = prayer_calendar_position(app);
+    let initial_background = prayer_calendar_background(safe_theme);
+    let window = WebviewWindowBuilder::new(
+        app,
+        "prayer-calendar",
+        tauri::WebviewUrl::App(format!("index.html?prayer-calendar=1&theme={safe_theme}").into()),
+    )
+    .title("")
+    .inner_size(356.0, 424.0)
+    .position(x, y)
+    .decorations(false)
+    .transparent(true)
+    .background_color(initial_background)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .visible(false)
+    .focused(activate)
+    .build()
+    .map_err(|error| format!("Could not open the prayer timetable: {error}"))?;
+
+    window.set_decorations(false).map_err(|error| error.to_string())?;
+    window.set_resizable(false).map_err(|error| error.to_string())?;
+    window.set_shadow(false).map_err(|error| error.to_string())?;
+    window.set_skip_taskbar(true).map_err(|error| error.to_string())?;
+    style_prayer_calendar_window(&window, safe_theme)?;
+    Ok(window)
+}
+
+async fn open_prayer_calendar(app: AppHandle, theme: String, activate: bool) -> Result<(), String> {
+    if !activate {
+        let still_hovered = native_taskbar_widget_data()
+            .lock()
+            .map(|data| data.hovered)
+            .unwrap_or(false);
+        if !still_hovered {
+            return Ok(());
+        }
+    }
+
+    if PRAYER_CALENDAR_TOGGLE_BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return Ok(());
+    }
+    let _toggle_guard = PrayerCalendarToggleGuard;
+
+    let safe_theme = if theme == "light" { "light" } else { "dark" };
+    let existing = app.get_webview_window("prayer-calendar");
+    let already_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
+        || existing.as_ref().and_then(|window| window.is_visible().ok()).unwrap_or(false);
+
+    if already_open {
+        PRAYER_CALENDAR_OPEN.store(true, Ordering::Release);
+        return Ok(());
+    }
+
+    let result = (|| -> Result<(), String> {
+        if let Some(window) = existing {
+            let (x, y) = prayer_calendar_position(&app);
+            window.set_position(tauri::LogicalPosition::new(x, y)).map_err(|error| error.to_string())?;
+            style_prayer_calendar_window(&window, safe_theme)?;
+            present_prayer_calendar(&window, activate)?;
+            let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-open'));");
+            return Ok(());
+        }
+
+        let window = build_prayer_calendar_window(&app, safe_theme, activate)?;
+        present_prayer_calendar(&window, activate)?;
+        Ok(())
+    })();
+
+    PRAYER_CALENDAR_OPEN.store(result.is_ok(), Ordering::Release);
+    result
+}
+
+fn present_prayer_calendar(
+    window: &tauri::WebviewWindow,
+    activate: bool,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+
+        let handle = window.window_handle().map_err(|error| error.to_string())?;
+        let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+            return Err("Azkar's prayer calendar did not receive a Windows window handle.".to_string());
+        };
+        remember_prayer_calendar_hwnd(handle.hwnd.get());
+        flyout_trace(&format!("flyout shown, hwnd={}", handle.hwnd.get()));
+        unsafe { ShowWindow(handle.hwnd.get() as _, SW_SHOWNOACTIVATE); }
+    }
+    #[cfg(not(target_os = "windows"))]
+    window.show().map_err(|error| error.to_string())?;
+
+    if activate {
+        window.set_focus().map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
 async fn toggle_prayer_calendar(app: AppHandle, theme: String) -> Result<(), String> {
-    native_prayer_calendar::toggle(app, theme)
+    let already_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
+        || app.get_webview_window("prayer-calendar")
+            .and_then(|window| window.is_visible().ok())
+            .unwrap_or(false);
+    if already_open {
+        close_prayer_calendar(app);
+        Ok(())
+    } else {
+        open_prayer_calendar(app, theme, true).await
+    }
 }
 
 #[tauri::command]
-fn set_prayer_calendar_theme(_app: AppHandle, theme: String) -> Result<(), String> {
-    native_prayer_calendar::set_theme(theme);
+fn set_prayer_calendar_theme(app: AppHandle, theme: String) -> Result<(), String> {
+    let safe_theme = if theme == "light" { "light" } else { "dark" };
+    if let Some(window) = app.get_webview_window("prayer-calendar") {
+        style_prayer_calendar_window(&window, safe_theme)?;
+    }
     Ok(())
 }
 
 #[tauri::command]
 fn close_prayer_calendar(app: AppHandle) {
-    native_prayer_calendar::close(app);
+    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
+    #[cfg(target_os = "windows")]
+    PRAYER_CALENDAR_HWND.store(0, Ordering::Release);
+
+    if let Some(window) = app.get_webview_window("prayer-calendar") {
+        if let Err(error) = window.destroy() {
+            eprintln!("Could not release Azkar's prayer popup WebView: {error}");
+            let _ = window.hide();
+        }
+    }
+
     #[cfg(target_os = "windows")]
     {
         let hwnd = native_taskbar_widget_hwnd();
         if !hwnd.is_null() { render_native_taskbar_widget(hwnd); }
     }
 }
+
 
 #[cfg(target_os = "windows")]
 fn read_registry_dword(subkey: &str, value_name: &str) -> Option<u32> {
@@ -1705,11 +1977,14 @@ pub fn run() {
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                if window.label() == "main" && native_prayer_calendar::is_open() {
-                    close_prayer_calendar(window.app_handle().clone());
+                if window.label() == "prayer-calendar" {
+                    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
+                    #[cfg(target_os = "windows")]
+                    PRAYER_CALENDAR_HWND.store(0, Ordering::Release);
+                } else {
+                    api.prevent_close();
+                    let _ = window.hide();
                 }
-                let _ = window.hide();
             }
             WindowEvent::Focused(false) if window.label() == "tray" => {
                 let _ = window.hide();
@@ -1733,7 +2008,7 @@ pub fn run() {
                         let dimensions = window.outer_size().unwrap_or(*size);
                         apply_rounded_window_region(window, dimensions.width, dimensions.height, scale, 0.0, 19.0);
                     }
-                } else if window.label() == "tray" {
+                } else if window.label() == "tray" || window.label() == "prayer-calendar" {
                     let dimensions = window.outer_size().unwrap_or(*size);
                     apply_square_window_region(window, dimensions.width, dimensions.height);
                 }
