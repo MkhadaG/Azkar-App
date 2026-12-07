@@ -1602,6 +1602,7 @@ fn dismiss_prayer_calendar_on_widget_leave() {}
 
 fn restore_prayer_calendar_window(app: &AppHandle) {
     PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
+    #[cfg(target_os = "windows")]
     PRAYER_CALENDAR_HWND.store(0, Ordering::Release);
 
     let saved = prayer_calendar_window_state()
@@ -1611,7 +1612,7 @@ fn restore_prayer_calendar_window(app: &AppHandle) {
     let Some(saved) = saved else { return; };
     let Some(window) = app.get_webview_window("main") else { return; };
 
-    let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-close'));");
+    let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-close')); document.documentElement.style.removeProperty('background-color'); if (document.body) document.body.style.removeProperty('background-color'); const root = document.getElementById('root'); if (root) root.style.removeProperty('background-color');");
     let _ = window.hide();
     let _ = window.set_fullscreen(false);
     let _ = window.unmaximize();
@@ -1621,7 +1622,7 @@ fn restore_prayer_calendar_window(app: &AppHandle) {
     let _ = window.set_resizable(true);
     let _ = window.set_min_size(Some(tauri::LogicalSize::new(420.0, 520.0)));
     let _ = window.set_background_color(None);
-    let _ = window.set_effects(None::<tauri::window::WindowEffectsConfig>);
+    let _ = window.set_effects(None);
     let _ = window.set_size(saved.size);
     let _ = window.set_position(saved.position);
 
