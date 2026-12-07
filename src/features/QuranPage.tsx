@@ -72,8 +72,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
   const bookmarked = state.quranBookmarks.includes(bookmarkKey);
   const readingMark = state.quranReadingMark;
-  const selectedAyahIsMarked = !!selectedAyah &&
-    readingMark?.surah === selectedAyah.surahNumber &&
+  const selectedAyahIsMarked = !!selectedAyah && !!readingMark &&
+    readingMark.surah === selectedAyah.surahNumber &&
     readingMark.ayah === selectedAyah.numberInSurah;
 
   useEffect(() => {
