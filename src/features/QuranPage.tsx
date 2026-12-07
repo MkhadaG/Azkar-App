@@ -35,7 +35,7 @@ function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
     numberInSurah: ayah.numberInSurah,
     surahNumber: ayah.surah.number,
     surahName: ayah.surah.name,
-    text: ayah.text,
+    text: ayahDisplayText(ayah.text, ayah.surah.number, ayah.numberInSurah),
     page: ayah.page,
   };
 }
@@ -75,10 +75,67 @@ function BismillahArtwork() {
   );
 }
 
-function ayahDisplayText(value: string): string {
-  // The ayah number is rendered separately as a stable (1) marker.
-  // Remove any embedded end-of-ayah glyph so it cannot affect bidirectional layout.
-  return value.replace(/\u06dd/gu, "").trim();
+const BASMALAH_FOR_MATCH = "بسم الله الرحمن الرحيم";
+
+function normalizeArabicForMatch(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/gu, "")
+    .replace(/[ٱأإآ]/gu, "ا")
+    .replace(/ى/gu, "ي")
+    .replace(/[\s\u0640]/gu, "");
+}
+
+function stripLeadingBasmala(value: string): string {
+  const target = normalizeArabicForMatch(BASMALAH_FOR_MATCH);
+  let normalized = "";
+  const originalEndOffsets: number[] = [];
+  let originalOffset = 0;
+
+  // Keep the original character offsets so we can remove the prefix without
+  // changing any of the Uthmani spelling, recitation marks, or diacritics after it.
+  for (const character of value) {
+    const normalizedCharacter = normalizeArabicForMatch(character);
+    normalized += normalizedCharacter;
+    for (let index = 0; index < normalizedCharacter.length; index += 1) {
+      originalEndOffsets.push(originalOffset + character.length);
+    }
+    originalOffset += character.length;
+  }
+
+  if (!normalized.startsWith(target)) return value;
+
+  let endOffset = originalEndOffsets[target.length - 1] ?? 0;
+
+  // Include any marks attached to the final letter and the separator before
+  // the actual first ayah begins.
+  while (endOffset < value.length) {
+    const character = String.fromCodePoint(value.codePointAt(endOffset) ?? 0);
+    if (normalizeArabicForMatch(character) !== "") break;
+    endOffset += character.length;
+  }
+
+  return value.slice(endOffset).trimStart();
+}
+
+function ayahDisplayText(
+  value: string,
+  surahNumber: number,
+  ayahNumber: number,
+): string {
+  // The verse number is rendered separately as a stable (1) marker.
+  // Remove the source's end-of-ayah glyph so it cannot affect bidirectional layout.
+  let displayText = value.replace(/\u06dd/gu, "").trim();
+
+  // Many Uthmani text feeds prefix the basmala to the first ayah's text.
+  // The app already renders it separately as calligraphy above the ayah, so
+  // strip only that duplicated prefix. Al-Fatihah's basmala is itself ayah 1,
+  // and At-Tawbah intentionally has no opening basmala.
+  if (ayahNumber === 1 && surahNumber !== 1 && surahNumber !== 9) {
+    displayText = stripLeadingBasmala(displayText);
+  }
+
+  return displayText.trim();
 }
 
 export function QuranPage({ state, text, onChange }: QuranPageProps) {
@@ -492,7 +549,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
                       }
                     }}
                   >
-                    <span className="quran-ayah-text">{ayahDisplayText(ayah.text)}</span>
+                    <span className="quran-ayah-text">{ayahDisplayText(ayah.text, ayah.surah.number, ayah.numberInSurah)}</span>
                     {marked && (
                       <span className="quran-reading-marker" title={ar ? "علامة القراءة" : "Reading mark"} aria-label={ar ? "علامة القراءة" : "Reading mark"}>
                         <Icon name="bookmark" size={12} />
