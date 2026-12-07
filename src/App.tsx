@@ -13,7 +13,6 @@ import { TitleBar } from "./components/TitleBar";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { TrayPopup } from "./components/TrayPopup";
 import { TaskbarPrayerWidget } from "./components/TaskbarPrayerWidget";
-import { PrayerCalendarPopup } from "./components/PrayerCalendarPopup";
 import brandIcon from "./assets/azkar-icon.png";
 import "./styles.css";
 
@@ -47,13 +46,11 @@ function dateKeyInTimezone(timezone: string, date: Date): string {
 
 function App() {
   const isTrayWindow = new URLSearchParams(window.location.search).has("tray");
-  const isPrayerCalendarWindow = new URLSearchParams(window.location.search).has("prayer-calendar");
-  const initialThemeParam = new URLSearchParams(window.location.search).get("theme");
   const [state, setState] = useState<AppState>(() => ({
     ...initialState,
     preferences: {
       ...initialState.preferences,
-      theme: initialThemeParam === "light" ? "light" : "dark",
+      theme: initialState.preferences.theme,
     },
   }));
   const [section, setSection] = useState<NavSection>("home");
@@ -61,7 +58,6 @@ function App() {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
-  const [isTaskbarCalendarOpen, setIsTaskbarCalendarOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [dailyHadith] = useState(getHomeHadithForLaunch);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,17 +73,6 @@ function App() {
     error: prayerError,
     refresh,
   } = usePrayerSchedules(prefs.location, prefs.calculationMethod);
-
-  useEffect(() => {
-    const openCalendar = () => setIsTaskbarCalendarOpen(true);
-    const closeCalendar = () => setIsTaskbarCalendarOpen(false);
-    window.addEventListener("azkar-prayer-calendar-open", openCalendar);
-    window.addEventListener("azkar-prayer-calendar-close", closeCalendar);
-    return () => {
-      window.removeEventListener("azkar-prayer-calendar-open", openCalendar);
-      window.removeEventListener("azkar-prayer-calendar-close", closeCalendar);
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -108,44 +93,32 @@ function App() {
 
   // Debounced save: a burst of taps becomes one write.
   useEffect(() => {
-    if (!ready || loadError || isTrayWindow || isPrayerCalendarWindow) return;
+    if (!ready || loadError || isTrayWindow) return;
     const timer = window.setTimeout(() => {
       saveAppState(state)
         .then(() => setSaveError(""))
         .catch((reason: unknown) => setSaveError(messageOf(reason, "Could not save your changes.")));
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [state, ready, loadError, isTrayWindow, isPrayerCalendarWindow]);
+  }, [state, ready, loadError, isTrayWindow]);
 
   // Keep the optional taskbar widget alive when enabled, including after a restart.
   useEffect(() => {
-    if (!ready || !isTauri() || isTrayWindow || isPrayerCalendarWindow) return;
+    if (!ready || !isTauri() || isTrayWindow) return;
     void invoke("set_taskbar_widget", {
       enabled: prefs.taskbarWidgetEnabled,
     }).catch((reason) => {
       console.error("Could not sync the Azkar taskbar widget.", reason);
     });
-  }, [ready, prefs.taskbarWidgetEnabled, isTrayWindow, isPrayerCalendarWindow]);
+  }, [ready, prefs.taskbarWidgetEnabled, isTrayWindow]);
 
   // Keep the native prayer-calendar window background and its WebView theme in sync.
   useEffect(() => {
-    if (!ready || !isTauri() || isTrayWindow || isPrayerCalendarWindow) return;
+    if (!ready || !isTauri() || isTrayWindow) return;
     void invoke("set_prayer_calendar_theme", { theme: prefs.theme }).catch((reason) => {
       console.error("Could not update the prayer calendar theme.", reason);
     });
-  }, [ready, prefs.theme, isTrayWindow, isPrayerCalendarWindow]);
-
-  // The prayer calendar uses its own WebView, so refresh its saved state when
-  // the main window changes the city, language, or calculation method.
-  useEffect(() => {
-    if (!ready || !isPrayerCalendarWindow) return;
-    const timer = window.setInterval(() => {
-      void loadAppState().then((saved) => {
-        setState((current) => JSON.stringify(current) === JSON.stringify(saved) ? current : saved);
-      }).catch((reason) => console.error("Could not refresh the prayer calendar.", reason));
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [ready, isPrayerCalendarWindow]);
+  }, [ready, prefs.theme, isTrayWindow]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -189,7 +162,7 @@ function App() {
 
   // Native reminders are checked by a Rust worker, independently of hidden WebView timers.
   useEffect(() => {
-    if (!ready || !isTauri() || isTrayWindow || isPrayerCalendarWindow) return;
+    if (!ready || !isTauri() || isTrayWindow) return;
     const enabled = prefs.notificationsEnabled && !!prefs.location;
     const reminders = enabled
       ? upcomingPrayerReminders(
@@ -206,7 +179,6 @@ function App() {
   }, [
     ready,
     isTrayWindow,
-    isPrayerCalendarWindow,
     schedules,
     prefs.notificationsEnabled,
     prefs.location,
@@ -225,9 +197,6 @@ function App() {
   }
 
   if (!ready) {
-        if (isPrayerCalendarWindow) {
-      return <main className="prayer-calendar-root" aria-busy="true"><div className="prayer-calendar-panel" /></main>;
-    }
     if (isTrayWindow) {
       return <main className="tray-root" aria-busy="true"><div className="tray-panel tray-panel-loading" /></main>;
     }
@@ -257,10 +226,6 @@ function App() {
 
   if (isTrayWindow) {
     return <TrayPopup state={state} schedules={schedules} now={now} />;
-  }
-
-  if (isPrayerCalendarWindow || isTaskbarCalendarOpen) {
-    return <PrayerCalendarPopup state={state} schedules={schedules} />;
   }
 
   if (!state.hasCompletedOnboarding) {
