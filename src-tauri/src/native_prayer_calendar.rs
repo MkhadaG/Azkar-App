@@ -80,7 +80,7 @@ pub(super) fn is_visible() -> bool {
 
 #[cfg(target_os = "windows")]
 fn invalidate() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::InvalidateRect;
+    use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     let value = hwnd();
     if value != 0 {
         unsafe { InvalidateRect(value as _, std::ptr::null(), 0); }
@@ -263,8 +263,9 @@ unsafe extern "system" fn prayer_calendar_wndproc(
     wparam: windows_sys::Win32::Foundation::WPARAM,
     lparam: windows_sys::Win32::Foundation::LPARAM,
 ) -> windows_sys::Win32::Foundation::LRESULT {
+    use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DefWindowProcW, InvalidateRect, KillTimer, ShowWindow, MA_NOACTIVATE,
+        DefWindowProcW, KillTimer, ShowWindow, MA_NOACTIVATE,
         SW_HIDE, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_PAINT, WM_TIMER,
     };
 
@@ -299,8 +300,9 @@ fn paint(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Gdi::{
         BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
-        EndPaint, GetClientRect, SelectObject, PAINTSTRUCT, HGDIOBJ,
+        EndPaint, SelectObject, PAINTSTRUCT, HGDIOBJ,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
 
     unsafe {
         let mut paint: PAINTSTRUCT = std::mem::zeroed();
