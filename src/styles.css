@@ -463,6 +463,29 @@ button { font: inherit; color: inherit; }
 
 /* ---- Quran reader: one bar for surah and page controls, then the full page frame ---- */
 .quran-bar { align-items: center; }
+.quran-page .quran-bar {
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+  border-radius: 17px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 93%, #16432f 7%), var(--surface));
+  box-shadow: var(--shadow-soft);
+}
+.quran-page .quran-bar .field-inline { flex: 1 1 270px; min-width: min(100%, 270px); gap: 7px; }
+.quran-page .quran-bar .field-inline .input { min-height: 42px; border-radius: 12px; }
+.quran-page .quran-nav .btn { border-radius: 12px; }
+.quran-page .quran-tools {
+  width: 100%;
+  justify-content: flex-start;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+}
+.quran-page .reader {
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: var(--shadow-soft);
+}
 .quran-nav { display: flex; align-items: center; gap: 8px; }
 .quran-nav .page-indicator {
   min-height: 40px; box-sizing: border-box; padding: 0 16px; line-height: 1;
@@ -888,6 +911,12 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   display: block;
   overflow: auto;
   padding: clamp(22px, 3.2vw, 42px) clamp(18px, 4vw, 48px);
+  border-radius: 15px;
+  background: linear-gradient(135deg, #fbf6e9 0%, #f6eedc 100%);
+  box-shadow:
+    inset 0 0 0 5px rgba(255,255,255,.30),
+    inset 0 0 0 6px rgba(164,135,80,.22),
+    0 10px 24px rgba(40,30,10,.12);
   scrollbar-color: #b7a77b transparent;
 }
 .mushaf-text-scroll { width: 100%; min-height: 100%; color: #2e281e; }
@@ -905,6 +934,9 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 }
 .mushaf-text-flow {
   direction: rtl;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
   text-align: justify;
   text-align-last: right;
   font-family: "Azkar Amiri", "IBM Plex Sans Arabic", serif;
@@ -931,13 +963,15 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-ayah-wrap { display: inline; }
 .quran-ayah {
   display: inline;
+  user-select: text;
+  -webkit-user-select: text;
   padding: 2px 3px;
   margin: 0 1px;
   border: 1px solid transparent;
   border-radius: 7px;
   color: inherit;
   background: transparent;
-  cursor: pointer;
+  cursor: text;
   outline: none;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -950,7 +984,18 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   border-color: rgba(22, 163, 74, .42);
 }
 .quran-ayah:focus-visible { box-shadow: 0 0 0 2px rgba(22, 163, 74, .2); }
-.quran-ayah.is-marked { border-bottom-color: rgba(22, 163, 74, .62); }
+.quran-ayah.is-marked {
+  background: rgba(22, 163, 74, .16);
+  border-color: rgba(22, 163, 74, .50);
+  box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .055);
+}
+.quran-ayah.is-marked.is-highlighted,
+.quran-ayah.is-marked:hover { background: rgba(22, 163, 74, .20); }
+.mushaf-text-flow::selection,
+.mushaf-text-flow *::selection {
+  background: rgba(22, 163, 74, .24);
+  color: inherit;
+}
 .quran-ayah-symbol {
   display: inline;
   padding-inline: 5px;
@@ -974,12 +1019,14 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   align-items: center;
   gap: 0;
   min-height: 46px;
-  padding: 4px 7px;
-  border: 1px solid rgba(255,255,255,.1);
-  border-radius: 999px;
-  background: #123a2d;
+  padding: 5px 8px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 14px;
+  background: rgba(15, 46, 34, .97);
   color: #f5f8f5;
-  box-shadow: 0 12px 32px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
+  box-shadow: 0 14px 34px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.10);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   transform: translateX(-50%);
   direction: rtl;
 }
@@ -992,7 +1039,7 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   height: 0;
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
-  border-top: 7px solid #123a2d;
+  border-top: 7px solid rgba(15, 46, 34, .97);
 }
 .ayah-action-button {
   display: inline-flex;
