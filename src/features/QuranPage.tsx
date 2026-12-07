@@ -35,7 +35,7 @@ function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
     numberInSurah: ayah.numberInSurah,
     surahNumber: ayah.surah.number,
     surahName: ayah.surah.name,
-    text: ayah.text,
+    text: ayahDisplayText(ayah.text, ayah.surah.number, ayah.numberInSurah),
     page: ayah.page,
   };
 }
