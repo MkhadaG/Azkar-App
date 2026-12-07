@@ -978,7 +978,7 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   font-kerning: normal;
   font-feature-settings: "ccmp" 1, "mark" 1, "mkmk" 1, "rlig" 1, "calt" 1;
 }
-.quran-ayah-wrap { display: inline; }
+.quran-ayah-wrap { display: contents; }
 .mushaf-surah-opening {
   display: block;
   width: min(100%, 700px);
