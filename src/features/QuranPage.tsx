@@ -307,9 +307,10 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   function markSelectedAyah() {
     if (!selectedAyah) return;
     onChange((current) => {
-      const isAlreadyMarked =
-        current.quranReadingMark?.surah === selectedAyah.surahNumber &&
-        current.quranReadingMark.ayah === selectedAyah.numberInSurah;
+      const existingMark = current.quranReadingMark;
+      const isAlreadyMarked = existingMark !== null &&
+        existingMark.surah === selectedAyah.surahNumber &&
+        existingMark.ayah === selectedAyah.numberInSurah;
 
       return {
         ...current,
