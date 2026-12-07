@@ -70,6 +70,9 @@ fn apply_square_window_region<W: raw_window_handle::HasWindowHandle>(
 mod taskbar_icons;
 
 fn show_main_window(app: &AppHandle) {
+    if PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
+        close_prayer_calendar(app.clone());
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -946,15 +949,11 @@ unsafe extern "system" fn native_taskbar_widget_wndproc(
         }
         WM_LBUTTONUP => {
             let app = TASKBAR_APP_HANDLE.get().cloned();
-            let visible = app.as_ref()
-                .and_then(|handle| handle.get_webview_window("prayer-calendar"))
-                .and_then(|window| window.is_visible().ok())
-                .unwrap_or(false);
             let theme = {
                 let mut data = native_taskbar_widget_data()
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
-                let currently_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) || visible;
+                let currently_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire);
                 data.suppress_hover_until_leave = currently_open;
                 data.app_theme.clone()
             };
@@ -1055,20 +1054,27 @@ fn prayer_reminder_scheduler() -> &'static Mutex<PrayerReminderScheduler> {
 }
 
 #[tauri::command]
-fn sync_prayer_reminders(enabled: bool, reminders: Vec<PrayerReminderInput>, is_arabic: bool) {
+fn sync_prayer_reminders(app: AppHandle, enabled: bool, reminders: Vec<PrayerReminderInput>, is_arabic: bool) {
     #[cfg(target_os = "windows")]
     {
         let active_ids: HashSet<String> = reminders.iter().map(|reminder| reminder.id.clone()).collect();
-        let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
-        state.fired.retain(|id| active_ids.contains(id));
-        state.attempts.retain(|id, _| active_ids.contains(id));
-        state.enabled = enabled;
-        state.is_arabic = is_arabic;
-        state.reminders = reminders;
+        {
+            let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
+            state.fired.retain(|id| active_ids.contains(id));
+            state.attempts.retain(|id, _| active_ids.contains(id));
+            state.enabled = enabled;
+            state.is_arabic = is_arabic;
+            state.reminders = reminders;
+        }
+        // Do not wait for the next worker tick if the app syncs at prayer time.
+        process_due_prayer_reminders(&app);
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (enabled, reminders, is_arabic);
+    let _ = (app, enabled, reminders, is_arabic);
 }
+
+#[cfg(target_os = "windows")]
+const PRAYER_REMINDER_GRACE_MS: i64 = 5 * 60 * 1_000;
 
 #[cfg(target_os = "windows")]
 fn process_due_prayer_reminders(app: &AppHandle) {
@@ -1083,11 +1089,11 @@ fn process_due_prayer_reminders(app: &AppHandle) {
         let reminders = state.reminders.clone();
         let mut jobs = Vec::new();
         for reminder in &reminders {
-            if now_ms < reminder.at_ms || now_ms > reminder.at_ms + 90_000 || state.fired.contains(&reminder.id) {
+            if now_ms < reminder.at_ms || now_ms > reminder.at_ms + PRAYER_REMINDER_GRACE_MS || state.fired.contains(&reminder.id) {
                 continue;
             }
             let attempts = state.attempts.entry(reminder.id.clone()).or_insert((0, 0));
-            if attempts.0 >= 3 || (attempts.0 > 0 && now_ms - attempts.1 < 15_000) {
+            if attempts.0 >= 10 || (attempts.0 > 0 && now_ms - attempts.1 < 30_000) {
                 continue;
             }
             attempts.0 += 1;
@@ -1111,10 +1117,11 @@ fn process_due_prayer_reminders(app: &AppHandle) {
     for (id, title, body, dismiss_label) in jobs {
         match show_native_prayer_notification(app.clone(), title, body, dismiss_label, "dismiss".to_string()) {
             Ok(()) => {
+                eprintln!("Azkar prayer reminder displayed: {id}");
                 let mut state = prayer_reminder_scheduler().lock().unwrap_or_else(|error| error.into_inner());
                 state.fired.insert(id);
             }
-            Err(error) => eprintln!("Could not send the scheduled Azkar prayer reminder: {error}"),
+            Err(error) => eprintln!("Could not send the scheduled Azkar prayer reminder (will retry): {error}"),
         }
     }
 }
@@ -1146,52 +1153,31 @@ fn schedule_native_taskbar_recovery(app: AppHandle) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 fn start_native_background_worker(app: AppHandle) {
     let _ = NATIVE_BACKGROUND_WORKER_STARTED.get_or_init(|| {
-        let app = app.clone();
         let spawn = std::thread::Builder::new()
             .name("azkar-native-background".to_string())
             .spawn(move || {
-                use windows_sys::Win32::UI::WindowsAndMessaging::{
-                    DispatchMessageW, GetMessageW, PeekMessageW, SetTimer, TranslateMessage,
-                    MSG, PM_NOREMOVE, WM_TIMER,
-                };
-                let mut message: MSG = unsafe { std::mem::zeroed() };
-                let worker_timer_id = unsafe {
-                    // Create the thread message queue before creating its timer.
-                    PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-                    // With a NULL HWND, Windows generates the timer ID and returns it.
-                    SetTimer(std::ptr::null_mut(), 0, 1_000, None)
-                };
-                if worker_timer_id == 0 {
-                    eprintln!("Could not start Azkar's native background timer.");
-                    return;
-                }
                 let mut last_widget_check = Instant::now();
                 let mut widget_was_enabled = false;
+
                 loop {
-                    let result = unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) };
-                    if result <= 0 { break; }
-                    if message.hwnd.is_null() && message.message == WM_TIMER && message.wParam == worker_timer_id {
-                        let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
-                        if enabled {
-                            if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
-                                if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
-                                    eprintln!("Native Azkar taskbar recovery will retry: {error}");
-                                }
-                                last_widget_check = Instant::now();
-                            }
-                        } else if widget_was_enabled {
+                    std::thread::sleep(Duration::from_secs(1));
+
+                    let enabled = NATIVE_TASKBAR_WIDGET_ENABLED.load(Ordering::Acquire);
+                    if enabled {
+                        if !widget_was_enabled || last_widget_check.elapsed() >= Duration::from_millis(2_500) {
                             if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
-                                eprintln!("Could not remove the disabled Azkar taskbar widget: {error}");
+                                eprintln!("Native Azkar taskbar recovery will retry: {error}");
                             }
+                            last_widget_check = Instant::now();
                         }
-                        widget_was_enabled = enabled;
-                        process_due_prayer_reminders(&app);
-                    } else {
-                        unsafe {
-                            TranslateMessage(&message);
-                            DispatchMessageW(&message);
+                    } else if widget_was_enabled {
+                        if let Err(error) = schedule_native_taskbar_recovery(app.clone()) {
+                            eprintln!("Could not remove the disabled Azkar taskbar widget: {error}");
                         }
                     }
+                    widget_was_enabled = enabled;
+
+                    process_due_prayer_reminders(&app);
                 }
             });
         if let Err(error) = spawn {
@@ -1206,12 +1192,6 @@ fn set_taskbar_widget(app: AppHandle, enabled: bool) -> Result<(), String> {
     {
         let _ = TASKBAR_APP_HANDLE.set(app.clone());
         NATIVE_TASKBAR_WIDGET_ENABLED.store(enabled, Ordering::Release);
-        if enabled {
-            let prewarm_app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                prewarm_prayer_calendar(prewarm_app);
-            });
-        }
         schedule_native_taskbar_recovery(app)
     }
     #[cfg(not(target_os = "windows"))]
@@ -1589,50 +1569,30 @@ fn watch_prayer_calendar_flyout() {
     }
 }
 
-#[cfg(target_os = "windows")]
-fn hide_prayer_calendar_flyout_window() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
-    let hwnd = PRAYER_CALENDAR_HWND.load(Ordering::Acquire);
-    if hwnd != 0 {
-        unsafe { ShowWindow(hwnd as _, SW_HIDE) };
-    }
+#[derive(Clone, Copy)]
+struct PrayerCalendarWindowState {
+    position: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    was_visible: bool,
+    was_minimized: bool,
+    was_maximized: bool,
+    was_fullscreen: bool,
 }
 
-#[cfg(target_os = "windows")]
-fn prewarm_prayer_calendar(app: AppHandle) {
-    // Build the flyout hidden so the first hover shows it without waiting for WebView2.
-    if PRAYER_CALENDAR_TOGGLE_BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-        return;
-    }
-    let _toggle_guard = PrayerCalendarToggleGuard;
-    if app.get_webview_window("prayer-calendar").is_some() {
-        return;
-    }
-    if let Ok(window) = build_prayer_calendar_window(&app, "dark", false) {
-        let _ = window.hide();
-    }
+static PRAYER_CALENDAR_WINDOW_STATE: OnceLock<Mutex<Option<PrayerCalendarWindowState>>> = OnceLock::new();
+
+fn prayer_calendar_window_state() -> &'static Mutex<Option<PrayerCalendarWindowState>> {
+    PRAYER_CALENDAR_WINDOW_STATE.get_or_init(|| Mutex::new(None))
 }
 
 #[cfg(target_os = "windows")]
 fn dismiss_prayer_calendar_on_widget_leave() {
-    if !prayer_calendar_is_visible() {
+    if !PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) || !prayer_calendar_is_visible() {
         return;
     }
-    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
     if let Some(app) = TASKBAR_APP_HANDLE.get().cloned() {
-        // Hide through Tauri's runtime, never directly from the native WndProc.
         tauri::async_runtime::spawn(async move {
             close_prayer_calendar(app);
-            // Fallback: if Tauri's hide did not take effect, hide the window
-            // directly. This runs on the worker thread, not the WndProc.
-            if prayer_calendar_is_visible() {
-                flyout_trace("Tauri hide did not hide the flyout; hiding it directly");
-                hide_prayer_calendar_flyout_window();
-            }
-            flyout_trace(&format!(
-                "hide finished, flyout still visible: {}",
-                prayer_calendar_is_visible()
-            ));
         });
     }
 }
@@ -1640,35 +1600,52 @@ fn dismiss_prayer_calendar_on_widget_leave() {
 #[cfg(not(target_os = "windows"))]
 fn dismiss_prayer_calendar_on_widget_leave() {}
 
-fn build_prayer_calendar_window(app: &AppHandle, safe_theme: &str, activate: bool) -> Result<tauri::WebviewWindow, String> {
-    let (x, y) = prayer_calendar_position(app);
-    let initial_background = prayer_calendar_background(safe_theme);
-    let window = WebviewWindowBuilder::new(
-        app,
-        "prayer-calendar",
-        tauri::WebviewUrl::App(format!("index.html?prayer-calendar=1&theme={safe_theme}").into()),
-    )
-    .title("")
-    .inner_size(356.0, 424.0)
-    .position(x, y)
-    .decorations(false)
-    .transparent(true)
-    .background_color(initial_background)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .visible(false)
-    .focused(activate)
-    .build()
-    .map_err(|error| format!("Could not open the prayer timetable: {error}"))?;
+fn restore_prayer_calendar_window(app: &AppHandle) {
+    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
+    PRAYER_CALENDAR_HWND.store(0, Ordering::Release);
 
-    window.set_decorations(false).map_err(|error| error.to_string())?;
-    window.set_resizable(false).map_err(|error| error.to_string())?;
-    window.set_shadow(false).map_err(|error| error.to_string())?;
-    window.set_skip_taskbar(true).map_err(|error| error.to_string())?;
-    style_prayer_calendar_window(&window, safe_theme)?;
-    Ok(window)
+    let saved = prayer_calendar_window_state()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    let Some(saved) = saved else { return; };
+    let Some(window) = app.get_webview_window("main") else { return; };
+
+    let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-close'));");
+    let _ = window.hide();
+    let _ = window.set_fullscreen(false);
+    let _ = window.unmaximize();
+    let _ = window.unminimize();
+    let _ = window.set_always_on_top(false);
+    let _ = window.set_skip_taskbar(false);
+    let _ = window.set_resizable(true);
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(420.0, 520.0)));
+    let _ = window.set_background_color(None);
+    let _ = window.set_effects(None::<tauri::window::WindowEffectsConfig>);
+    let _ = window.set_size(saved.size);
+    let _ = window.set_position(saved.position);
+
+    if saved.was_fullscreen {
+        let _ = window.set_fullscreen(true);
+    } else if saved.was_maximized {
+        let _ = window.maximize();
+    }
+
+    #[cfg(target_os = "windows")]
+    if !saved.was_fullscreen {
+        if let (Ok(size), Ok(scale)) = (window.outer_size(), window.scale_factor()) {
+            apply_rounded_window_region(&window, size.width, size.height, scale, 0.0, 19.0);
+        }
+    }
+
+    if saved.was_visible {
+        let _ = window.show();
+        if saved.was_minimized {
+            let _ = window.minimize();
+        }
+    } else {
+        let _ = window.hide();
+    }
 }
 
 async fn open_prayer_calendar(app: AppHandle, theme: String, activate: bool) -> Result<(), String> {
@@ -1677,32 +1654,56 @@ async fn open_prayer_calendar(app: AppHandle, theme: String, activate: bool) -> 
     }
     let _toggle_guard = PrayerCalendarToggleGuard;
 
-    let safe_theme = if theme == "light" { "light" } else { "dark" };
-    let existing = app.get_webview_window("prayer-calendar");
-    let already_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
-        || existing.as_ref().and_then(|window| window.is_visible().ok()).unwrap_or(false);
-
-    if already_open {
-        PRAYER_CALENDAR_OPEN.store(true, Ordering::Release);
+    if PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
         return Ok(());
     }
 
-    let result = (|| -> Result<(), String> {
-        if let Some(window) = existing {
-            let (x, y) = prayer_calendar_position(&app);
-            window.set_position(tauri::LogicalPosition::new(x, y)).map_err(|error| error.to_string())?;
-            style_prayer_calendar_window(&window, safe_theme)?;
-            present_prayer_calendar(&window, activate)?;
-            let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-open'));");
-            return Ok(());
-        }
+    // Reuse the already-running main WebView. A second hidden WebView2 renderer
+    // consumes unnecessary memory on PCs with limited available RAM.
+    let window = app.get_webview_window("main")
+        .ok_or_else(|| "Azkar's main window is not available.".to_string())?;
+    let saved = PrayerCalendarWindowState {
+        position: window.outer_position().map_err(|error| error.to_string())?,
+        size: window.outer_size().map_err(|error| error.to_string())?,
+        was_visible: window.is_visible().unwrap_or(false),
+        was_minimized: window.is_minimized().unwrap_or(false),
+        was_maximized: window.is_maximized().unwrap_or(false),
+        was_fullscreen: window.is_fullscreen().unwrap_or(false),
+    };
+    {
+        let mut state = prayer_calendar_window_state()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *state = Some(saved);
+    }
 
-        let window = build_prayer_calendar_window(&app, safe_theme, activate)?;
+    let safe_theme = if theme == "light" { "light" } else { "dark" };
+    let result = (|| -> Result<(), String> {
+        if saved.was_fullscreen { window.set_fullscreen(false).map_err(|error| error.to_string())?; }
+        if saved.was_maximized { window.unmaximize().map_err(|error| error.to_string())?; }
+        if saved.was_minimized { window.unminimize().map_err(|error| error.to_string())?; }
+        let _ = window.hide();
+
+        window.set_min_size(Some(tauri::LogicalSize::new(356.0, 424.0))).map_err(|error| error.to_string())?;
+        window.set_resizable(false).map_err(|error| error.to_string())?;
+        window.set_skip_taskbar(true).map_err(|error| error.to_string())?;
+        window.set_always_on_top(true).map_err(|error| error.to_string())?;
+
+        let (x, y) = prayer_calendar_position(&app);
+        window.set_size(tauri::LogicalSize::new(356.0, 424.0)).map_err(|error| error.to_string())?;
+        window.set_position(tauri::LogicalPosition::new(x, y)).map_err(|error| error.to_string())?;
+        style_prayer_calendar_window(&window, safe_theme)?;
+        let _ = window.eval("window.dispatchEvent(new Event('azkar-prayer-calendar-open'));");
+
+        PRAYER_CALENDAR_OPEN.store(true, Ordering::Release);
         present_prayer_calendar(&window, activate)?;
         Ok(())
     })();
 
-    PRAYER_CALENDAR_OPEN.store(result.is_ok(), Ordering::Release);
+    if let Err(error) = &result {
+        eprintln!("Could not open Azkar's lightweight prayer flyout: {error}");
+        restore_prayer_calendar_window(&app);
+    }
     result
 }
 
@@ -1734,11 +1735,7 @@ fn present_prayer_calendar(
 
 #[tauri::command]
 async fn toggle_prayer_calendar(app: AppHandle, theme: String) -> Result<(), String> {
-    let already_open = PRAYER_CALENDAR_OPEN.load(Ordering::Acquire)
-        || app.get_webview_window("prayer-calendar")
-            .and_then(|window| window.is_visible().ok())
-            .unwrap_or(false);
-    if already_open {
+    if PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
         close_prayer_calendar(app);
         Ok(())
     } else {
@@ -1748,8 +1745,11 @@ async fn toggle_prayer_calendar(app: AppHandle, theme: String) -> Result<(), Str
 
 #[tauri::command]
 fn set_prayer_calendar_theme(app: AppHandle, theme: String) -> Result<(), String> {
+    if !PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
+        return Ok(());
+    }
     let safe_theme = if theme == "light" { "light" } else { "dark" };
-    if let Some(window) = app.get_webview_window("prayer-calendar") {
+    if let Some(window) = app.get_webview_window("main") {
         style_prayer_calendar_window(&window, safe_theme)?;
     }
     Ok(())
@@ -1757,10 +1757,7 @@ fn set_prayer_calendar_theme(app: AppHandle, theme: String) -> Result<(), String
 
 #[tauri::command]
 fn close_prayer_calendar(app: AppHandle) {
-    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
-    if let Some(window) = app.get_webview_window("prayer-calendar") {
-        let _ = window.hide();
-    }
+    restore_prayer_calendar_window(&app);
     #[cfg(target_os = "windows")]
     {
         let hwnd = native_taskbar_widget_hwnd();
@@ -1996,8 +1993,8 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                if window.label() == "prayer-calendar" {
-                    PRAYER_CALENDAR_OPEN.store(false, Ordering::Release);
+                if window.label() == "main" && PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
+                    close_prayer_calendar(window.app_handle().clone());
                 }
                 let _ = window.hide();
             }
@@ -2018,12 +2015,15 @@ pub fn run() {
                             }
                         }
                     }
+                } else if window.label() == "main" && PRAYER_CALENDAR_OPEN.load(Ordering::Acquire) {
+                    let dimensions = window.outer_size().unwrap_or(*size);
+                    apply_square_window_region(window, dimensions.width, dimensions.height);
                 } else if window.label() == "main" {
                     if let Ok(scale) = window.scale_factor() {
                         let dimensions = window.outer_size().unwrap_or(*size);
                         apply_rounded_window_region(window, dimensions.width, dimensions.height, scale, 0.0, 19.0);
                     }
-                } else if window.label() == "tray" || window.label() == "prayer-calendar" {
+                } else if window.label() == "tray" {
                     let dimensions = window.outer_size().unwrap_or(*size);
                     apply_square_window_region(window, dimensions.width, dimensions.height);
                 }

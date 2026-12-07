@@ -28,7 +28,7 @@ const sectionIcons: Record<NavSection, IconName> = {
   settings: "settings",
 };
 
-const REMINDER_GRACE_MS = 90_000;
+const REMINDER_GRACE_MS = 5 * 60_000;
 
 function messageOf(reason: unknown, fallback: string): string {
   return reason instanceof Error ? reason.message : fallback;
@@ -61,6 +61,7 @@ function App() {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [isTaskbarCalendarOpen, setIsTaskbarCalendarOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [dailyHadith] = useState(getHomeHadithForLaunch);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -76,6 +77,17 @@ function App() {
     error: prayerError,
     refresh,
   } = usePrayerSchedules(prefs.location, prefs.calculationMethod);
+
+  useEffect(() => {
+    const openCalendar = () => setIsTaskbarCalendarOpen(true);
+    const closeCalendar = () => setIsTaskbarCalendarOpen(false);
+    window.addEventListener("azkar-prayer-calendar-open", openCalendar);
+    window.addEventListener("azkar-prayer-calendar-close", closeCalendar);
+    return () => {
+      window.removeEventListener("azkar-prayer-calendar-open", openCalendar);
+      window.removeEventListener("azkar-prayer-calendar-close", closeCalendar);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -247,7 +259,7 @@ function App() {
     return <TrayPopup state={state} schedules={schedules} now={now} />;
   }
 
-  if (isPrayerCalendarWindow) {
+  if (isPrayerCalendarWindow || isTaskbarCalendarOpen) {
     return <PrayerCalendarPopup state={state} schedules={schedules} />;
   }
 
