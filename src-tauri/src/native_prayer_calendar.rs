@@ -163,8 +163,7 @@ fn ensure_window() -> Result<windows_sys::Win32::Foundation::HWND, String> {
 #[cfg(target_os = "windows")]
 pub(super) fn open(app: AppHandle, theme: String) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-        SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_SHOWWINDOW,
     };
 
     if OPEN.swap(true, Ordering::AcqRel) {
@@ -182,6 +181,15 @@ pub(super) fn open(app: AppHandle, theme: String) -> Result<(), String> {
     let app_for_ui = app.clone();
 
     let scheduled = app.run_on_main_thread(move || {
+        // A hover may end while this callback waits in the UI queue. Do not
+        // flash the popup open after the pointer has already left the taskbar item.
+        if !OPEN.load(Ordering::Acquire)
+            || !super::cursor_is_over_taskbar_widget(&app_for_ui)
+        {
+            OPEN.store(false, Ordering::Release);
+            return;
+        }
+
         match ensure_window() {
             Ok(window) => {
                 let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(window) }.max(96);
@@ -198,7 +206,6 @@ pub(super) fn open(app: AppHandle, theme: String) -> Result<(), String> {
                         height,
                         SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW,
                     );
-                    ShowWindow(window, SW_SHOWNOACTIVATE);
                 }
                 invalidate();
             }
@@ -311,6 +318,12 @@ fn paint(hwnd: windows_sys::Win32::Foundation::HWND) {
         let bitmap = if !memory.is_null() { CreateCompatibleBitmap(target, width.max(1), height.max(1)) } else { std::ptr::null_mut() };
 
         if memory.is_null() || bitmap.is_null() {
+            if !memory.is_null() {
+                DeleteDC(memory);
+            }
+            if !bitmap.is_null() {
+                DeleteObject(bitmap as HGDIOBJ);
+            }
             draw_calendar_content(target, hwnd, width, height);
         } else {
             let old_bitmap = SelectObject(memory, bitmap as HGDIOBJ);
@@ -354,7 +367,7 @@ fn draw_calendar_content(
         unsafe { FillRect(hdc, &rect, background_brush); DeleteObject(background_brush as _); }
     }
 
-    let draw = |value: &str, x: f64, y: f64, w: f64, h: f64, size: f64, weight: i32, color: u32, right: bool| {
+    let draw_with_direction = |value: &str, x: f64, y: f64, w: f64, h: f64, size: f64, weight: i32, color: u32, right: bool, text_rtl: bool| {
         super::draw_native_taskbar_text(
             hdc,
             value,
@@ -368,8 +381,14 @@ fn draw_calendar_content(
             weight,
             color,
             right,
-            rtl,
+            text_rtl,
         );
+    };
+    let draw = |value: &str, x: f64, y: f64, w: f64, h: f64, size: f64, weight: i32, color: u32, right: bool| {
+        draw_with_direction(value, x, y, w, h, size, weight, color, right, rtl);
+    };
+    let draw_ltr = |value: &str, x: f64, y: f64, w: f64, h: f64, size: f64, weight: i32, color: u32, right: bool| {
+        draw_with_direction(value, x, y, w, h, size, weight, color, right, false);
     };
 
     let rounded = |x: f64, y: f64, w: f64, h: f64, fill: u32, stroke: u32, radius: f64| {
@@ -458,16 +477,16 @@ fn draw_calendar_content(
     );
     if rtl {
         draw(next_name, 25.0, 112.0, 186.0, 36.0, 23.0, 650, text, true);
-        draw(next_time, 218.0, 113.0, 105.0, 30.0, 15.0, 600, text, false);
+        draw_ltr(next_time, 218.0, 113.0, 105.0, 30.0, 15.0, 600, text, false);
     } else {
         draw(next_name, 25.0, 112.0, 190.0, 36.0, 23.0, 650, text, false);
-        draw(next_time, 220.0, 113.0, 103.0, 30.0, 15.0, 600, text, true);
+        draw_ltr(next_time, 220.0, 113.0, 103.0, 30.0, 15.0, 600, text, true);
     }
     draw(
         if rtl { "الوقت المتبقي" } else { "TIME REMAINING" },
         25.0, 159.0, 306.0, 17.0, 9.0, 650, muted, rtl,
     );
-    draw(&countdown, 25.0, 176.0, 306.0, 28.0, 19.0, 700, text, rtl);
+    draw_ltr(&countdown, 25.0, 176.0, 306.0, 28.0, 19.0, 700, text, rtl);
 
     rounded(25.0, 210.0, 306.0, 5.0, progress_track, progress_track, 5.0);
     if progress > 0.0 {
@@ -497,10 +516,10 @@ fn draw_calendar_content(
             }
             if rtl {
                 draw(&entry.label, 31.0, y + 1.0, 177.0, 19.0, 11.0, 550, text, true);
-                draw(&entry.time, 218.0, y + 1.0, 104.0, 19.0, 11.0, 600, text, false);
+                draw_ltr(&entry.time, 218.0, y + 1.0, 104.0, 19.0, 11.0, 600, text, false);
             } else {
                 draw(&entry.label, 31.0, y + 1.0, 177.0, 19.0, 11.0, 550, text, false);
-                draw(&entry.time, 218.0, y + 1.0, 104.0, 19.0, 11.0, 600, text, true);
+                draw_ltr(&entry.time, 218.0, y + 1.0, 104.0, 19.0, 11.0, 600, text, true);
             }
         }
     }
