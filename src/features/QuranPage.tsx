@@ -1,39 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { AppState } from "../app/model";
 import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
 import {
-  adjacentQuranPage,
-  fetchQuranPage,
-  fetchQuranPageNumber,
-  fetchSurahList,
-  type QuranPage as QuranPageData,
-  type SurahInfo,
+  adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
+  fetchSurahList, quranAyahAudioUrl, type QuranPage as QuranPageData,
+  type QuranPageVerse, type SurahInfo,
 } from "../services/quran";
 
 const TOTAL_PAGES = 604;
-const pageImageUrl = (page: number) =>
-  `https://raw.githubusercontent.com/tarekeldeeb/madina_images/w1024/w1024_page${String(page).padStart(3, "0")}.png`;
-
-// Page images are transparent PNGs with black text, so they sit on a cream "paper" sheet.
-const preloaded = new Map<number, HTMLImageElement>();
-function preloadNeighbours(page: number) {
-  const wanted = [page - 1, page + 1].filter((number) => number >= 1 && number <= TOTAL_PAGES);
-  for (const key of [...preloaded.keys()]) if (!wanted.includes(key)) preloaded.delete(key);
-  for (const number of wanted) {
-    if (preloaded.has(number)) continue;
-    const image = new Image();
-    image.src = pageImageUrl(number);
-    preloaded.set(number, image);
-  }
-}
+const BASMALAH = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
 
 interface QuranPageProps {
   state: AppState;
   text: (typeof copy)["ar"] | (typeof copy)["en"];
   onChange: (update: (state: AppState) => AppState) => void;
+}
+interface SelectedAyah {
+  key: string;
+  number: number;
+  numberInSurah: number;
+  surahNumber: number;
+  surahName: string;
+  text: string;
+  page: number;
+}
+interface PopoverPosition { left: number; top: number; }
+
+function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
+  return {
+    key: `${ayah.surah.number}:${ayah.numberInSurah}`,
+    number: ayah.number,
+    numberInSurah: ayah.numberInSurah,
+    surahNumber: ayah.surah.number,
+    surahName: ayah.surah.name,
+    text: ayah.text,
+    page: ayah.page,
+  };
 }
 
 export function QuranPage({ state, text, onChange }: QuranPageProps) {
@@ -47,25 +52,34 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [retryToken, setRetryToken] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [loadedKey, setLoadedKey] = useState("");
-  const [failedKey, setFailedKey] = useState("");
+  const [hoveredAyahKey, setHoveredAyahKey] = useState<string | null>(null);
+  const [selectedAyah, setSelectedAyah] = useState<SelectedAyah | null>(null);
+  const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
+  const [tafsirOpen, setTafsirOpen] = useState(false);
+  const [tafsirLoading, setTafsirLoading] = useState(false);
+  const [tafsirText, setTafsirText] = useState("");
+  const [tafsirError, setTafsirError] = useState("");
+  const [audioError, setAudioError] = useState("");
+  const [playingAyah, setPlayingAyah] = useState<number | null>(null);
+  const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
-  const imageKey = `${page}:${attempt}`;
-  const imageStatus = failedKey === imageKey ? "error" : loadedKey === imageKey ? "ready" : "loading";
+  const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
+  const ayahElements = useRef(new Map<string, HTMLSpanElement>());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
+  const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
+  const bookmarked = state.quranBookmarks.includes(bookmarkKey);
+  const readingMark = state.quranReadingMark;
 
   useEffect(() => {
     let active = true;
-    fetchSurahList()
-      .then((items) => {
-        if (active) setSurahs(items);
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Could not load the surah index.");
-      });
-    return () => {
-      active = false;
-    };
+    fetchSurahList().then((items) => {
+      if (active) setSurahs(items);
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Could not load the surah index.");
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -75,17 +89,13 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     setError("");
     fetchQuranPageNumber(state.quranSurah, state.quranAyah)
       .then((found) => {
-        if (active) onChange((current) => (current.quranPage === null ? { ...current, quranPage: found } : current));
+        if (active) onChange((current) => current.quranPage === null ? { ...current, quranPage: found } : current);
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "Could not locate this passage.");
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [state.quranPage, state.quranSurah, state.quranAyah, retryToken, onChange]);
 
   useEffect(() => {
@@ -94,34 +104,77 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     setLoading(true);
     setError("");
     fetchQuranPage(state.quranPage)
-      .then((data) => {
-        if (active) setPageData(data);
-      })
+      .then((data) => { if (active) setPageData(data); })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "Could not load this page.");
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [state.quranPage, retryToken]);
 
   useEffect(() => {
-    if (state.quranPage !== null) preloadNeighbours(state.quranPage);
-  }, [state.quranPage]);
+    setSelectedAyah(null);
+    selectedAyahElement.current = null;
+    setHoveredAyahKey(null);
+    setPopoverPosition(null);
+    setTafsirOpen(false);
+  }, [page]);
 
-  // Keep the selected surah and ayah in sync with the page that is actually shown.
   useEffect(() => {
     const first = pageData?.ayahs[0];
     if (!first || pageData.number !== state.quranPage) return;
-    const onPage = pageData.ayahs.some((ayah) => ayah.surah.number === state.quranSurah && ayah.numberInSurah === state.quranAyah);
+    const onPage = pageData.ayahs.some((ayah) =>
+      ayah.surah.number === state.quranSurah && ayah.numberInSurah === state.quranAyah,
+    );
     if (onPage) return;
-    onChange((current) => (current.quranPage === pageData.number
+    onChange((current) => current.quranPage === pageData.number
       ? { ...current, quranSurah: first.surah.number, quranAyah: first.numberInSurah }
-      : current));
+      : current);
   }, [pageData, state.quranPage, state.quranSurah, state.quranAyah, onChange]);
+
+  useEffect(() => {
+    if (!pendingScrollKey || !pageData || pageData.number !== page) return;
+    const element = ayahElements.current.get(pendingScrollKey);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    setPendingScrollKey(null);
+  }, [pendingScrollKey, pageData, page, fullscreen]);
+
+  useEffect(() => {
+    if (!selectedAyah) {
+      setPopoverPosition(null);
+      return;
+    }
+    const updatePosition = () => {
+      const element = selectedAyahElement.current;
+      if (!element) return;
+      const rect = element.getBoundingClientRect();
+      const width = 232;
+      const left = Math.max(8 + width / 2, Math.min(window.innerWidth - 8 - width / 2, rect.left + rect.width / 2));
+      setPopoverPosition({ left, top: Math.max(12, rect.top - 62) });
+    };
+    const frame = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [selectedAyah, fullscreen]);
+
+  useEffect(() => {
+    if (tafsirOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".quran-ayah, .ayah-action-popover")) return;
+      setSelectedAyah(null);
+      selectedAyahElement.current = null;
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [tafsirOpen]);
 
   function movePage(direction: "previous" | "next") {
     onChange((current) => {
@@ -129,20 +182,38 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       return next === null ? current : { ...current, quranPage: next };
     });
     setShowSaved(false);
+    setSelectedAyah(null);
+    setHoveredAyahKey(null);
+    setPopoverPosition(null);
   }
 
   function chooseSurah(number: number, ayah = 1) {
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
+    setSelectedAyah(null);
+    setHoveredAyahKey(null);
+    setPopoverPosition(null);
+  }
+
+  function selectAyah(ayah: QuranPageVerse, element: HTMLSpanElement) {
+    const selected = selectedAyahFromVerse(ayah);
+    selectedAyahElement.current = element;
+    setSelectedAyah(selected);
+    setAudioError("");
+    setShowSaved(false);
+    onChange((current) => (
+      current.quranSurah === selected.surahNumber &&
+      current.quranAyah === selected.numberInSurah &&
+      current.quranPage === selected.page
+        ? current
+        : { ...current, quranSurah: selected.surahNumber, quranAyah: selected.numberInSurah, quranPage: selected.page }
+    ));
   }
 
   async function openFullscreen() {
     try {
-      if (isTauri()) {
-        await invoke("set_quran_fullscreen", { enabled: true });
-      } else if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
+      if (isTauri()) await invoke("set_quran_fullscreen", { enabled: true });
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
       setFullscreen(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not open full-screen reading mode.");
@@ -151,28 +222,111 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
 
   async function closeFullscreen() {
     try {
-      if (isTauri()) {
-        await invoke("set_quran_fullscreen", { enabled: false });
-      } else if (document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
-      }
+      if (isTauri()) await invoke("set_quran_fullscreen", { enabled: false });
+      else if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
       setFullscreen(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not exit full-screen reading mode.");
     }
   }
 
+  async function openTafsir() {
+    if (!selectedAyah) return;
+    setTafsirOpen(true);
+    setTafsirLoading(true);
+    setTafsirText("");
+    setTafsirError("");
+    try {
+      setTafsirText(await fetchAyahTafsir(selectedAyah.surahNumber, selectedAyah.numberInSurah));
+    } catch (reason) {
+      setTafsirError(reason instanceof Error ? reason.message : "تعذّر تحميل التفسير.");
+    } finally {
+      setTafsirLoading(false);
+    }
+  }
+
+  async function playSelectedAyah() {
+    if (!selectedAyah || !audioRef.current) return;
+    const audio = audioRef.current;
+    if (playingAyah === selectedAyah.number) {
+      audio.pause();
+      audio.currentTime = 0;
+      setPlayingAyah(null);
+      return;
+    }
+    setAudioError("");
+    audio.pause();
+    audio.src = quranAyahAudioUrl(selectedAyah.number);
+    audio.load();
+    try {
+      await audio.play();
+      setPlayingAyah(selectedAyah.number);
+    } catch {
+      setPlayingAyah(null);
+      setAudioError(ar
+        ? "تعذّر تشغيل التلاوة. تحقق من اتصال الإنترنت وحاول مجددًا."
+        : "Could not play the recitation. Check your internet connection and try again.");
+    }
+  }
+
+  function markSelectedAyah() {
+    if (!selectedAyah) return;
+    onChange((current) => ({
+      ...current,
+      quranSurah: selectedAyah.surahNumber,
+      quranAyah: selectedAyah.numberInSurah,
+      quranPage: selectedAyah.page,
+      quranReadingMark: { surah: selectedAyah.surahNumber, ayah: selectedAyah.numberInSurah, page: selectedAyah.page },
+    }));
+  }
+
+  function returnToReadingMark() {
+    if (!readingMark) return;
+    setPendingScrollKey(`${readingMark.surah}:${readingMark.ayah}`);
+    setSelectedAyah(null);
+    selectedAyahElement.current = null;
+    setPopoverPosition(null);
+    setShowSaved(false);
+    onChange((current) => ({
+      ...current,
+      quranSurah: readingMark.surah,
+      quranAyah: readingMark.ayah,
+      quranPage: readingMark.page,
+    }));
+  }
+
+  function toggleBookmark() {
+    onChange((current) => ({
+      ...current,
+      quranBookmarks: current.quranBookmarks.includes(bookmarkKey)
+        ? current.quranBookmarks.filter((item) => item !== bookmarkKey)
+        : [...current.quranBookmarks, bookmarkKey],
+    }));
+  }
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && fullscreen) {
-        event.preventDefault();
-        void closeFullscreen();
-        return;
+      if (event.key === "Escape") {
+        if (tafsirOpen) {
+          event.preventDefault();
+          setTafsirOpen(false);
+          return;
+        }
+        if (selectedAyah) {
+          event.preventDefault();
+          setSelectedAyah(null);
+          selectedAyahElement.current = null;
+          return;
+        }
+        if (fullscreen) {
+          event.preventDefault();
+          void closeFullscreen();
+          return;
+        }
       }
       if (showSaved || page === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) return;
-      // In Arabic (right-to-left) the next page is on the left, matching the on-screen buttons.
       const forward = ar ? "ArrowLeft" : "ArrowRight";
       const back = ar ? "ArrowRight" : "ArrowLeft";
       if (event.key === forward) {
@@ -185,49 +339,85 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [fullscreen, showSaved, page, ar, selectedAyah, tafsirOpen]);
 
-  const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
-  const bookmarked = state.quranBookmarks.includes(bookmarkKey);
-  const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
-
-  function toggleBookmark() {
-    onChange((current) => ({
-      ...current,
-      quranBookmarks: current.quranBookmarks.includes(bookmarkKey)
-        ? current.quranBookmarks.filter((item) => item !== bookmarkKey)
-        : [...current.quranBookmarks, bookmarkKey],
-    }));
-  }
-
-  const sheet = (expandable: boolean) => (
-    <div className="mushaf-sheet">
-      {page === null || imageStatus === "error" ? (
-        <div className="mushaf-status" role={imageStatus === "error" ? "alert" : "status"}>
-          <p>{imageStatus === "error"
-            ? (ar ? "تعذّر تحميل صورة الصفحة. تحقق من اتصال الإنترنت." : "The page could not be loaded. Check your connection.")
+  const renderSheet = (expandable: boolean) => (
+    <div className="mushaf-sheet mushaf-text-sheet">
+      {page === null || pageData?.number !== page ? (
+        <div className="mushaf-status" role={error ? "alert" : "status"}>
+          <p>{error
+            ? (ar ? "تعذّر تحميل نص الصفحة. تحقق من اتصال الإنترنت." : "Could not load the page text. Check your connection.")
             : text.loading}</p>
-          {imageStatus === "error" && (
-            <button type="button" className="btn btn-soft" onClick={() => setAttempt((value) => value + 1)}>
+          {error && (
+            <button type="button" className="btn btn-soft" onClick={() => setRetryToken((value) => value + 1)}>
               {text.retry}
             </button>
           )}
         </div>
       ) : (
-        <>
-          {imageStatus === "loading" && <div className="mushaf-status" role="status">{text.loading}</div>}
-          <img
-            key={imageKey}
-            className={`mushaf-image${imageStatus === "ready" ? " is-ready" : ""}`}
-            src={pageImageUrl(page)}
-            alt={ar ? `صفحة ${page} من المصحف` : `Mushaf page ${page}`}
-            decoding="async"
-            onLoad={() => setLoadedKey(imageKey)}
-            onError={() => setFailedKey(imageKey)}
-          />
-        </>
+        <div className="mushaf-text-scroll">
+          <div className="mushaf-text-header">
+            <span>{pageData.ayahs[0]?.surah.name}</span>
+            <span dir="ltr">{pageLabel}</span>
+          </div>
+          <div className="mushaf-text-flow" dir="rtl">
+            {pageData.ayahs.map((ayah) => {
+              const key = `${ayah.surah.number}:${ayah.numberInSurah}`;
+              const marked = readingMark?.surah === ayah.surah.number && readingMark.ayah === ayah.numberInSurah;
+              const highlighted = selectedAyah?.key === key || hoveredAyahKey === key;
+              return (
+                <span key={key} className="quran-ayah-wrap">
+                  {ayah.numberInSurah === 1 && (
+                    <>
+                      <span className="mushaf-surah-heading">{ayah.surah.name}</span>
+                      {ayah.surah.number !== 1 && ayah.surah.number !== 9 && (
+                        <span className="mushaf-bismillah">{BASMALAH}</span>
+                      )}
+                    </>
+                  )}
+                  <span
+                    ref={(element) => {
+                      if (element) {
+                        ayahElements.current.set(key, element);
+                        if (selectedAyah?.key === key) selectedAyahElement.current = element;
+                      } else {
+                        ayahElements.current.delete(key);
+                      }
+                    }}
+                    className={`quran-ayah${highlighted ? " is-highlighted" : ""}${marked ? " is-marked" : ""}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={selectedAyah?.key === key}
+                    aria-label={`${ayah.surah.name}, ${ar ? "الآية" : "Ayah"} ${ayah.numberInSurah}`}
+                    onMouseEnter={() => setHoveredAyahKey(key)}
+                    onMouseLeave={() => setHoveredAyahKey((current) => current === key ? null : current)}
+                    onFocus={() => setHoveredAyahKey(key)}
+                    onBlur={() => setHoveredAyahKey((current) => current === key ? null : current)}
+                    onClick={(event) => selectAyah(ayah, event.currentTarget)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectAyah(ayah, event.currentTarget);
+                      }
+                    }}
+                  >
+                    <span className="quran-ayah-text">{ayah.text}</span>
+                    {marked && (
+                      <span className="quran-reading-marker" title={ar ? "علامة القراءة" : "Reading mark"} aria-label={ar ? "علامة القراءة" : "Reading mark"}>
+                        <Icon name="bookmark" size={12} />
+                      </span>
+                    )}
+                    <span className="quran-ayah-symbol" aria-hidden="true">
+                      ۝{new Intl.NumberFormat(ar ? "ar" : "en").format(ayah.numberInSurah)}
+                    </span>
+                  </span>{" "}
+                </span>
+              );
+            })}
+          </div>
+        </div>
       )}
-      {expandable && imageStatus === "ready" && (
+      {expandable && pageData?.number === page && (
         <button
           type="button"
           className="mushaf-expand"
@@ -254,8 +444,44 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     </button>
   );
 
+  const actionPopover = selectedAyah && popoverPosition ? createPortal(
+    <div
+      className="ayah-action-popover"
+      role="toolbar"
+      aria-label={ar ? "إجراءات الآية المحددة" : "Selected verse actions"}
+      style={{ left: popoverPosition.left, top: popoverPosition.top }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <button type="button" className="ayah-action-button" onClick={() => void openTafsir()} title={ar ? "شرح الآية" : "Tafsir"}>
+        <Icon name="book" size={16} />
+        <span>شرح</span>
+      </button>
+      <span className="ayah-action-divider" aria-hidden="true" />
+      <button type="button" className="ayah-action-button" onClick={markSelectedAyah} title={ar ? "حفظ علامة القراءة" : "Save reading mark"}>
+        <Icon name="bookmark" size={16} />
+        <span>علامة</span>
+      </button>
+      <span className="ayah-action-divider" aria-hidden="true" />
+      <button type="button" className="ayah-action-button" onClick={() => void playSelectedAyah()} title={ar ? "استماع إلى الآية" : "Play recitation"}>
+        <Icon name={playingAyah === selectedAyah.number ? "check" : "play"} size={16} />
+        <span>{playingAyah === selectedAyah.number ? "إيقاف" : "استماع"}</span>
+      </button>
+    </div>,
+    document.body,
+  ) : null;
+
   return (
     <div className={`page quran-page${showSaved ? " is-saved" : ""}${error ? " has-error" : ""}`}>
+      <audio
+        ref={audioRef}
+        preload="none"
+        onEnded={() => setPlayingAyah(null)}
+        onError={() => {
+          setPlayingAyah(null);
+          setAudioError(ar ? "تعذّر تحميل التلاوة الصوتية." : "The recitation audio could not be loaded.");
+        }}
+      />
+
       <section className="card quran-bar">
         <label className="field-inline">
           <span className="eyebrow">{ar ? "اختيار السورة" : "Go to surah"}</span>
@@ -273,6 +499,12 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           {nextButton}
         </div>
         <div className="quran-tools">
+          {readingMark && (
+            <button type="button" className="btn btn-soft" onClick={returnToReadingMark}>
+              <Icon name="bookmark" size={17} />
+              {ar ? "العودة للعلامة" : "Go to mark"}
+            </button>
+          )}
           <button
             type="button"
             className={`btn ${bookmarked ? "btn-soft" : "btn-outline"}`}
@@ -293,6 +525,12 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         <div className="notice notice-error" role="alert">
           <span>{error}</span>
           <button type="button" className="btn btn-soft" onClick={() => setRetryToken((value) => value + 1)}>{text.retry}</button>
+        </div>
+      )}
+      {audioError && (
+        <div className="notice notice-error quran-audio-status" role="alert">
+          <span>{audioError}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setAudioError("")}>{ar ? "إغلاق" : "Dismiss"}</button>
         </div>
       )}
 
@@ -317,7 +555,9 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           )}
         </section>
       ) : (
-        <section className="card reader">{sheet(true)}</section>
+        <section className="card reader">
+          {!fullscreen && renderSheet(true)}
+        </section>
       )}
 
       {fullscreen && createPortal(
@@ -337,7 +577,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           >
             <Icon name="arrow" flip size={23} />
           </button>
-          <div className="mushaf-overlay-body">{sheet(false)}</div>
+          <div className="mushaf-overlay-body">{renderSheet(false)}</div>
           <button
             type="button"
             className="mushaf-side-arrow is-right"
@@ -347,6 +587,37 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           >
             <Icon name="arrow" size={23} />
           </button>
+        </div>,
+        document.body,
+      )}
+
+      {actionPopover}
+      {tafsirOpen && createPortal(
+        <div className="quran-tafsir-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setTafsirOpen(false);
+        }}>
+          <section className="quran-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="quran-tafsir-title" dir="rtl">
+            <header className="quran-tafsir-header">
+              <div>
+                <span>{ar ? "التفسير الميسر" : "Al-Tafsir al-Muyassar"}</span>
+                <h2 id="quran-tafsir-title">
+                  {selectedAyah ? `${selectedAyah.surahName} · الآية ${new Intl.NumberFormat("ar").format(selectedAyah.numberInSurah)}` : ""}
+                </h2>
+              </div>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setTafsirOpen(false)} aria-label={ar ? "إغلاق" : "Close"}>
+                <Icon name="close" size={18} />
+              </button>
+            </header>
+            {selectedAyah && <p className="quran-tafsir-verse">{selectedAyah.text}</p>}
+            <div className="quran-tafsir-body" aria-live="polite">
+              {tafsirLoading
+                ? <p className="muted">{ar ? "جارٍ تحميل التفسير…" : "Loading tafsir…"}</p>
+                : tafsirError
+                  ? <p className="quran-tafsir-error">{tafsirError}</p>
+                  : <p>{tafsirText}</p>}
+            </div>
+            <footer className="quran-tafsir-footer">التفسير الميسر · AlQuran Cloud</footer>
+          </section>
         </div>,
         document.body,
       )}

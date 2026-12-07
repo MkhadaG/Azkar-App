@@ -18,6 +18,15 @@ function isLocation(value: unknown): value is Location | null {
   );
 }
 
+function isQuranReadingMark(value: unknown): value is AppState["quranReadingMark"] {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.surah === "number" && Number.isInteger(value.surah) && value.surah >= 1 && value.surah <= 114 &&
+    typeof value.ayah === "number" && Number.isInteger(value.ayah) && value.ayah >= 1 &&
+    typeof value.page === "number" && Number.isInteger(value.page) && value.page >= 1 && value.page <= 604
+  );
+}
+
 function parseState(value: string | null): AppState {
   if (!value) return initialState;
   const parsed: unknown = JSON.parse(value);
@@ -79,6 +88,7 @@ function parseState(value: string | null): AppState {
     Object.assign(reminders, { Fajr: true, Dhuhr: true, Asr: true, Maghrib: true, Isha: true });
   }
   const bookmarks = parsed.quranBookmarks ?? initialState.quranBookmarks;
+  const quranReadingMark = isQuranReadingMark(parsed.quranReadingMark) ? parsed.quranReadingMark : null;
   if (!Array.isArray(bookmarks) || !bookmarks.every((item) => typeof item === "string")) {
     throw new Error("Saved Quran bookmarks are invalid.");
   }
@@ -126,6 +136,7 @@ function parseState(value: string | null): AppState {
       ? parsed.quranPage
       : initialState.quranPage,
     quranBookmarks: bookmarks,
+    quranReadingMark,
   };
 }
 

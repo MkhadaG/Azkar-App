@@ -30,6 +30,12 @@ export interface Preferences {
   taskbarWidgetCustomized: boolean;
 }
 
+export interface QuranReadingMark {
+  surah: number;
+  ayah: number;
+  page: number;
+}
+
 export interface AppState {
   hasCompletedOnboarding: boolean;
   preferences: Preferences;
@@ -42,6 +48,7 @@ export interface AppState {
   quranAyah: number;
   quranPage: number | null;
   quranBookmarks: string[];
+  quranReadingMark: QuranReadingMark | null;
 }
 
 export const enabledPrayerReminders: Record<string, boolean> = {
@@ -80,6 +87,7 @@ export const initialState: AppState = {
   quranAyah: 1,
   quranPage: null,
   quranBookmarks: [],
+  quranReadingMark: null,
 };
 
 export const calculationMethods = [

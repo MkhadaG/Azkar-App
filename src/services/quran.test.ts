@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adjacentQuranPage, fetchQuranPage, type QuranPage } from "./quran";
+import { adjacentQuranPage, fetchQuranPage, quranAyahAudioUrl, type QuranPage } from "./quran";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,6 +20,7 @@ describe("fetchQuranPage", () => {
       number: 1,
       cached: false,
       ayahs: [{
+        text: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
         number: 1,
         numberInSurah: 1,
         page: 1,
@@ -43,5 +44,16 @@ describe("fetchQuranPage", () => {
 
     await expect(fetchQuranPage(1)).resolves.toEqual({ ...cachedPage, cached: true });
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("quranAyahAudioUrl", () => {
+  it("builds the AlQuran Cloud ayah audio CDN URL", () => {
+    expect(quranAyahAudioUrl(262)).toBe("https://cdn.islamic.network/quran/audio/128/ar.alafasy/262.mp3");
+  });
+  it("rejects verse numbers outside the Quran", () => {
+    expect(() => quranAyahAudioUrl(0)).toThrow();
+    expect(() => quranAyahAudioUrl(6237)).toThrow();
   });
 });

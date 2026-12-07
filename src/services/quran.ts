@@ -12,6 +12,7 @@ export interface SurahInfo {
 }
 
 export interface QuranPageVerse {
+  text: string;
   number: number;
   numberInSurah: number;
   page: number;
@@ -102,7 +103,7 @@ export async function fetchQuranPage(number: number): Promise<QuranPage> {
   if (cached) {
     try {
       const page = JSON.parse(cached) as QuranPage;
-      if (isPageNumber(page.number) && page.number === number && Array.isArray(page.ayahs) && page.ayahs.length > 0) {
+      if (isPageNumber(page.number) && page.number === number && Array.isArray(page.ayahs) && page.ayahs.length > 0 && page.ayahs.every((ayah) => typeof ayah.text === "string" && ayah.text.length > 0)) {
         cachedPage = { ...page, cached: true };
       } else {
         console.warn(`Ignoring invalid cached Quran page data for page ${number}.`);
@@ -116,10 +117,39 @@ export async function fetchQuranPage(number: number): Promise<QuranPage> {
   const data = await requestJson<{ number: number; ayahs: QuranPageVerse[] }>(
     `${api}/page/${number}/quran-uthmani`,
   );
-  if (!isPageNumber(data.number) || data.number !== number || !Array.isArray(data.ayahs) || data.ayahs.length === 0) {
+  if (!isPageNumber(data.number) || data.number !== number || !Array.isArray(data.ayahs) || data.ayahs.length === 0 || !data.ayahs.every((ayah) => typeof ayah.text === "string" && ayah.text.length > 0)) {
     throw new Error("Quran text service returned an invalid page.");
   }
   const page = { number: data.number, ayahs: data.ayahs, cached: false };
   savePage(page);
   return page;
+}
+
+
+const tafsirCachePrefix = "azkar.quran.tafsir.v1.";
+
+export async function fetchAyahTafsir(surah: number, ayah: number): Promise<string> {
+  if (!Number.isInteger(surah) || surah < 1 || surah > 114 || !Number.isInteger(ayah) || ayah < 1) {
+    throw new Error("The requested verse reference is invalid.");
+  }
+  const cacheKey = `${tafsirCachePrefix}${surah}:${ayah}`;
+  const cached = window.localStorage.getItem(cacheKey);
+  try {
+    const data = await requestJson<{ text: string }>(`${api}/ayah/${surah}:${ayah}/ar.muyassar`);
+    if (typeof data.text !== "string" || !data.text.trim()) {
+      throw new Error("The Tafsir service returned an empty explanation.");
+    }
+    window.localStorage.setItem(cacheKey, data.text);
+    return data.text;
+  } catch (reason) {
+    if (cached) return cached;
+    throw reason;
+  }
+}
+
+export function quranAyahAudioUrl(globalAyahNumber: number): string {
+  if (!Number.isInteger(globalAyahNumber) || globalAyahNumber < 1 || globalAyahNumber > 6236) {
+    throw new Error("The requested verse number is invalid.");
+  }
+  return `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalAyahNumber}.mp3`;
 }
