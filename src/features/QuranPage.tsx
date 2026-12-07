@@ -11,7 +11,6 @@ import {
 } from "../services/quran";
 
 const TOTAL_PAGES = 604;
-const BASMALAH = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
 
 interface QuranPageProps {
   state: AppState;
@@ -39,6 +38,47 @@ function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
     text: ayah.text,
     page: ayah.page,
   };
+}
+
+function BismillahArtwork() {
+  return (
+    <span
+      className="quran-bismillah-art"
+      role="img"
+      aria-label="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+      dir="rtl"
+    >
+      <svg className="quran-bismillah-ornament" viewBox="0 0 760 100" aria-hidden="true">
+        <path
+          d="M28 52 H154 C174 52 180 38 196 38 C210 38 216 52 235 52 H270
+             M490 52 H525 C544 52 550 38 564 38 C580 38 586 52 606 52 H732"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M28 52 C18 52 14 43 23 37 M732 52 C742 52 746 43 737 37
+             M270 52 l10 -7 l10 7 l-10 7 z M490 52 l-10 -7 l-10 7 l10 7 z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <circle cx="23" cy="37" r="2.3" fill="currentColor" />
+        <circle cx="737" cy="37" r="2.3" fill="currentColor" />
+      </svg>
+      <span className="quran-bismillah-calligraphy" aria-hidden="true">
+        بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+      </span>
+    </span>
+  );
+}
+
+function ayahDisplayText(value: string): string {
+  // The ayah number is rendered separately as a stable (1) marker.
+  // Remove any embedded end-of-ayah glyph so it cannot affect bidirectional layout.
+  return value.replace(/\u06dd/gu, "").trim();
 }
 
 export function QuranPage({ state, text, onChange }: QuranPageProps) {
@@ -403,7 +443,11 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       ) : (
         <div className="mushaf-text-scroll">
           <div className="mushaf-text-header">
-            <span>{pageData.ayahs[0]?.surah.name}</span>
+            <span>
+              {pageData.ayahs[0]?.numberInSurah === 1
+                ? (ar ? "المصحف الشريف" : "The Holy Quran")
+                : pageData.ayahs[0]?.surah.name}
+            </span>
             <span dir="ltr">{pageLabel}</span>
           </div>
           <div className="mushaf-text-flow" dir="rtl" onMouseUp={handleTextSelection}>
@@ -414,12 +458,12 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
               return (
                 <span key={key} className="quran-ayah-wrap">
                   {ayah.numberInSurah === 1 && (
-                    <>
+                    <span className="mushaf-surah-opening">
                       <span className="mushaf-surah-heading">{ayah.surah.name}</span>
                       {ayah.surah.number !== 1 && ayah.surah.number !== 9 && (
-                        <span className="mushaf-bismillah">{BASMALAH}</span>
+                        <BismillahArtwork />
                       )}
-                    </>
+                    </span>
                   )}
                   <span
                     ref={(element) => {
@@ -448,14 +492,14 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
                       }
                     }}
                   >
-                    <span className="quran-ayah-text">{ayah.text}</span>
+                    <span className="quran-ayah-text">{ayahDisplayText(ayah.text)}</span>
                     {marked && (
                       <span className="quran-reading-marker" title={ar ? "علامة القراءة" : "Reading mark"} aria-label={ar ? "علامة القراءة" : "Reading mark"}>
                         <Icon name="bookmark" size={12} />
                       </span>
                     )}
-                    <span className="quran-ayah-symbol" aria-hidden="true">
-                      ۝{new Intl.NumberFormat(ar ? "ar" : "en").format(ayah.numberInSurah)}
+                    <span className="quran-ayah-symbol" dir="ltr" aria-label={ar ? `الآية ${ayah.numberInSurah}` : `Ayah ${ayah.numberInSurah}`}>
+                      ({ayah.numberInSurah})
                     </span>
                   </span>{" "}
                 </span>
