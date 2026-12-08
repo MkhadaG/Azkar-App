@@ -1225,3 +1225,232 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   .ayah-action-button { min-width: 60px; padding: 7px 8px; font-size: 12px; }
   .quran-tafsir-dialog { padding: 18px; }
 }
+
+
+/* Simple Quran reading surface. The text always fits the available app window. */
+.scroll:has(.quran-page),
+.scroll:has(.quran-page:not(.is-saved):not(.has-error)) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 16px 8px;
+}
+.scroll:has(.quran-page) > .page-enter,
+.scroll:has(.quran-page:not(.is-saved):not(.has-error)) > .page-enter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.quran-page,
+.quran-page:not(.is-saved):not(.has-error) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: 7px;
+}
+.quran-page .quran-bar {
+  flex: 0 0 auto;
+  gap: 7px;
+  padding: 2px 0 5px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.quran-page .quran-bar .field-inline {
+  flex: 1 1 190px;
+  min-width: min(100%, 190px);
+  gap: 3px;
+}
+.quran-page .quran-bar .field-inline .eyebrow {
+  font-size: 11px;
+}
+.quran-page .quran-bar .field-inline .input {
+  min-height: 34px;
+  border-radius: 7px;
+}
+.quran-page .quran-nav { gap: 5px; }
+.quran-page .quran-nav .btn,
+.quran-page .quran-tools .btn {
+  min-height: 34px;
+  padding-inline: 9px;
+  border-radius: 7px;
+}
+.quran-page .quran-nav .page-indicator {
+  min-height: 34px;
+  padding-inline: 9px;
+  border-radius: 7px;
+}
+.quran-page .quran-tools {
+  width: auto;
+  padding-top: 0;
+  border-top: 0;
+  margin-inline-start: auto;
+  gap: 5px;
+}
+.quran-page .reader {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.quran-page .mushaf-sheet.mushaf-text-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px clamp(12px, 2.4vw, 30px);
+  border: 1px solid #d7c9a9;
+  border-radius: 4px;
+  background: #fffdf6;
+  box-shadow: none;
+  scrollbar-width: none;
+}
+.quran-page .mushaf-text-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 auto;
+  color: #172a46;
+}
+.quran-page .mushaf-text-header,
+.quran-page .mushaf-surah-heading {
+  display: none;
+}
+.quran-page .quran-bismillah-art {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 0;
+  margin: 2px auto 7px;
+  padding: 0;
+  color: #171d28;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: clamp(29px, 3.2vw, 40px);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+}
+.quran-page .mushaf-text-flow {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 auto;
+  direction: rtl;
+  text-align: justify;
+  text-align-last: right;
+  text-justify: inter-word;
+  color: #172a46;
+  font-family: "Azkar Quran", "Azkar Amiri", serif;
+  font-size: clamp(22px, 2.15vw, 29px);
+  font-weight: 400;
+  line-height: 1.95;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-kerning: normal;
+  font-feature-settings: "ccmp" 1, "mark" 1, "mkmk" 1, "rlig" 1, "calt" 1;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.quran-page .quran-ayah {
+  padding: 0 1px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition: none;
+}
+.quran-page .quran-ayah:hover:not(.is-marked):not(.is-highlighted) {
+  border-color: transparent;
+  background: transparent;
+}
+.quran-page .quran-ayah.is-highlighted {
+  border-color: rgba(22, 163, 74, .28);
+  background: rgba(22, 163, 74, .12);
+}
+.quran-page .quran-ayah.is-marked {
+  border-color: rgba(22, 163, 74, .48);
+  background: rgba(22, 163, 74, .16);
+  box-shadow: none;
+}
+.quran-page .quran-ayah-symbol {
+  display: inline;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-inline: .12em;
+  padding: 0;
+  color: #14945a;
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
+  font-size: .73em;
+  font-weight: 600;
+  line-height: inherit;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.quran-page .mushaf-expand {
+  bottom: 10px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.mushaf-overlay-body .mushaf-sheet.mushaf-text-sheet {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.mushaf-overlay-body .mushaf-text-scroll { height: 100%; min-height: 0; }
+.mushaf-overlay-body .mushaf-text-flow { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+@media (max-width: 819px) {
+  .scroll:has(.quran-page),
+  .scroll:has(.quran-page:not(.is-saved):not(.has-error)) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 3px 10px 6px;
+  }
+  .quran-page .quran-bar { gap: 5px; padding-bottom: 4px; }
+  .quran-page .quran-bar .field-inline { flex-basis: 150px; min-width: min(100%, 150px); }
+  .quran-page .quran-nav .btn,
+  .quran-page .quran-tools .btn { min-height: 31px; padding-inline: 7px; font-size: 12px; }
+  .quran-page .quran-nav .page-indicator { min-height: 31px; padding-inline: 7px; font-size: 12px; }
+  .quran-page .mushaf-sheet.mushaf-text-sheet { padding: 5px 8px; }
+  .quran-page .quran-bismillah-art { margin: 0 auto 4px; font-size: clamp(25px, 6vw, 32px); }
+}
+@media (max-height: 620px) {
+  .scroll:has(.quran-page),
+  .scroll:has(.quran-page:not(.is-saved):not(.has-error)) {
+    padding-top: 1px;
+    padding-bottom: 3px;
+  }
+  .quran-page { gap: 4px; }
+  .quran-page .quran-bar { padding-bottom: 2px; }
+  .quran-page .quran-bar .field-inline .eyebrow { display: none; }
+  .quran-page .quran-bismillah-art { margin-bottom: 2px; font-size: 26px; line-height: 1.25; }
+}
