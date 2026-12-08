@@ -198,15 +198,76 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   }, [page]);
 
   useEffect(() => {
-    const first = pageData?.ayahs[0];
-    if (!first || pageData.number !== state.quranPage) return;
-    const onPage = pageData.ayahs.some((ayah) =>
-      ayah.surah.number === state.quranSurah && ayah.numberInSurah === state.quranAyah,
+    if (!pageData || pageData.number !== state.quranPage || pageData.ayahs.length === 0) return;
+
+    const activeSurahAyahs = pageData.ayahs.filter(
+      (ayah) => ayah.surah.number === state.quranSurah,
     );
-    if (onPage) return;
-    onChange((current) => current.quranPage === pageData.number
-      ? { ...current, quranSurah: first.surah.number, quranAyah: first.numberInSurah }
-      : current);
+
+    // Keep a printed page visually dedicated to the selected Surah. A physical
+    // Mushaf page can contain the tail of the preceding Surah and the opening
+    // of the next one, but those verses should not be mixed in this reader.
+    if (activeSurahAyahs.length > 0) {
+      const currentAyahIsOnPage = activeSurahAyahs.some(
+        (ayah) => ayah.numberInSurah === state.quranAyah,
+      );
+      if (currentAyahIsOnPage) return;
+
+      const firstAyahOfActiveSurahOnPage = activeSurahAyahs[0];
+      onChange((current) => current.quranPage === pageData.number &&
+        current.quranSurah === state.quranSurah
+        ? { ...current, quranAyah: firstAyahOfActiveSurahOnPage.numberInSurah }
+        : current);
+      return;
+    }
+
+    const firstPageAyah = pageData.ayahs[0];
+    const lastPageAyah = pageData.ayahs[pageData.ayahs.length - 1];
+
+    // Moving forward past the selected Surah: jump to the page where the next
+    // Surah actually starts. Its first Ayah may be printed at the bottom of the
+    // page we just left, so use its Ayah 1 lookup rather than starting at Ayah 2.
+    if (firstPageAyah.surah.number > state.quranSurah) {
+      const nextSurah = firstPageAyah.surah;
+      let active = true;
+      fetchQuranPageNumber(nextSurah.number, 1)
+        .then((startPage) => {
+          if (!active) return;
+          onChange((current) => current.quranPage === pageData.number &&
+            current.quranSurah === state.quranSurah
+            ? {
+                ...current,
+                quranSurah: nextSurah.number,
+                quranAyah: 1,
+                quranPage: startPage,
+              }
+            : current);
+        })
+        .catch((reason: unknown) => {
+          if (active) setError(reason instanceof Error ? reason.message : "Could not locate the next Surah.");
+        });
+      return () => { active = false; };
+    }
+
+    // Moving backward before the selected Surah: show the nearest preceding
+    // Surah's verses on this page, ending at its last Ayah on the page.
+    if (lastPageAyah.surah.number < state.quranSurah) {
+      const previousSurahNumber = lastPageAyah.surah.number;
+      const previousSurahPageAyahs = pageData.ayahs.filter(
+        (ayah) => ayah.surah.number === previousSurahNumber,
+      );
+      const lastAyahOfPreviousSurahOnPage = previousSurahPageAyahs[previousSurahPageAyahs.length - 1];
+      if (!lastAyahOfPreviousSurahOnPage) return;
+
+      onChange((current) => current.quranPage === pageData.number &&
+        current.quranSurah === state.quranSurah
+        ? {
+            ...current,
+            quranSurah: previousSurahNumber,
+            quranAyah: lastAyahOfPreviousSurahOnPage.numberInSurah,
+          }
+        : current);
+    }
   }, [pageData, state.quranPage, state.quranSurah, state.quranAyah, onChange]);
 
   useEffect(() => {
@@ -509,7 +570,9 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
             }}
             onMouseUp={handleTextSelection}
           >
-            {pageData.ayahs.map((ayah) => {
+            {pageData.ayahs
+              .filter((ayah) => ayah.surah.number === state.quranSurah)
+              .map((ayah) => {
               const key = `${ayah.surah.number}:${ayah.numberInSurah}`;
               const marked = readingMark?.surah === ayah.surah.number && readingMark.ayah === ayah.numberInSurah;
               return (
