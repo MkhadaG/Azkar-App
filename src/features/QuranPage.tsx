@@ -153,6 +153,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioQueueRef = useRef<QuranAudioTrack[]>([]);
   const audioQueueIndexRef = useRef(0);
+  const audioQueueModeRef = useRef<QuranAudioMode | null>(null);
   const audioFallbackAttemptedRef = useRef(false);
 
   const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
@@ -493,13 +494,15 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   }
 
   function advanceAfterAudioFailure(index: number) {
+    if (audioQueueIndexRef.current !== index) return;
     const queue = audioQueueRef.current;
     const nextIndex = index + 1;
-    if (audioQueueMode === "surah" && nextIndex < queue.length) {
+    if (audioQueueModeRef.current === "surah" && nextIndex < queue.length) {
       playAudioQueueItem(nextIndex);
       return;
     }
     setPlayingAyah(null);
+    audioQueueModeRef.current = null;
     setAudioQueueMode(null);
     audioQueueRef.current = [];
     setAudioError(ar
@@ -520,11 +523,12 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
 
   function handleQuranAudioEnded() {
     const nextIndex = audioQueueIndexRef.current + 1;
-    if (audioQueueMode === "surah" && nextIndex < audioQueueRef.current.length) {
+    if (audioQueueModeRef.current === "surah" && nextIndex < audioQueueRef.current.length) {
       playAudioQueueItem(nextIndex);
       return;
     }
     setPlayingAyah(null);
+    audioQueueModeRef.current = null;
     setAudioQueueMode(null);
     audioQueueRef.current = [];
     audioQueueIndexRef.current = 0;
@@ -538,6 +542,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     audioQueueRef.current = queue;
     audioQueueIndexRef.current = 0;
     audioFallbackAttemptedRef.current = false;
+    audioQueueModeRef.current = mode;
     setAudioQueueMode(mode);
     playAudioQueueItem(0);
   }
@@ -548,6 +553,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     audioQueueRef.current = [];
     audioQueueIndexRef.current = 0;
     audioFallbackAttemptedRef.current = false;
+    audioQueueModeRef.current = null;
     setPlayingAyah(null);
     setAudioQueueMode(null);
   }
