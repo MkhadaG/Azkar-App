@@ -1,0 +1,11 @@
+Kaaba radio cover photograph
+============================
+
+Title: Kaaba, Masjid Al Haram, Mecca.jpg
+Author: Shahin Olakara
+Source: https://commons.wikimedia.org/wiki/File:Kaaba,_Masjid_Al_Haram,_Mecca.jpg
+Direct image: https://upload.wikimedia.org/wikipedia/commons/4/42/Kaaba%2C_Masjid_Al_Haram%2C_Mecca.jpg
+License: Creative Commons Attribution 2.0 Generic (CC BY 2.0)
+License details: https://creativecommons.org/licenses/by/2.0/
+
+The image is displayed as a cropped cover photograph inside Azkar's Quran Radio player.
