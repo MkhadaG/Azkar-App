@@ -486,10 +486,11 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       setPlayingAyah(track.globalAyahNumber);
     }).catch(() => {
       if (!useFallback) {
-        playAudioQueueItem(index, true);
-      } else {
-        advanceAfterAudioFailure(index);
+        // The media error event may already have started the fallback.
+        if (!audioFallbackAttemptedRef.current) playAudioQueueItem(index, true);
+        return;
       }
+      advanceAfterAudioFailure(index);
     });
   }
 
@@ -812,24 +813,24 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           <span className="quran-workspace-bookmark" aria-hidden="true" />
           <span className="quran-workspace-wordmark" aria-hidden="true" />
         </div>
-        <nav className="quran-workspace-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="rtl">
+        <nav className="quran-workspace-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="ltr">
           <button
             type="button"
-            className={`quran-workspace-tab${showSaved ? " is-active" : ""}`}
+            className={`quran-workspace-tab${showSaved ? " is-active" : ""}`} dir="rtl"
             onClick={() => { stopQuranAudio(); setRadioOpen(false); setShowSaved(true); }}
           >
             {ar ? "المحفوظات" : "Bookmarks"}
           </button>
           <button
             type="button"
-            className={`quran-workspace-tab${radioOpen ? " is-active" : ""}`}
+            className={`quran-workspace-tab${radioOpen ? " is-active" : ""}`} dir="rtl"
             onClick={() => { stopQuranAudio(); setShowSaved(false); setRadioOpen(true); }}
           >
             {ar ? "الاستماع" : "Listen"}
           </button>
           <button
             type="button"
-            className={`quran-workspace-tab${!showSaved && !radioOpen ? " is-active" : ""}`}
+            className={`quran-workspace-tab${!showSaved && !radioOpen ? " is-active" : ""}`} dir="rtl"
             onClick={() => { setShowSaved(false); setRadioOpen(false); }}
           >
             {ar ? "المصحف" : "Mushaf"}
