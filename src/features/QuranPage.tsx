@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { AppState } from "../app/model";
 import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
+import { QuranRadioPage } from "./QuranRadioPage";
 import {
   adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
   fetchSurahList, quranAyahAudioUrl, type QuranPage as QuranPageData,
@@ -27,6 +28,14 @@ interface SelectedAyah {
   page: number;
 }
 interface PopoverPosition { left: number; top: number; }
+interface QuranAudioTrack {
+  surahNumber: number;
+  ayahNumber: number;
+  globalAyahNumber: number;
+  quranFoundationUrl: string;
+  fallbackUrl: string;
+}
+type QuranAudioMode = "ayah" | "surah";
 
 function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
   return {
@@ -125,6 +134,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
+  const [radioOpen, setRadioOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [selectedAyah, setSelectedAyah] = useState<SelectedAyah | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
@@ -134,12 +144,16 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [tafsirError, setTafsirError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
+  const [audioQueueMode, setAudioQueueMode] = useState<QuranAudioMode | null>(null);
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
   const selectedRangeRef = useRef<Range | null>(null);
   const ayahElements = useRef(new Map<string, HTMLSpanElement>());
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioQueueRef = useRef<QuranAudioTrack[]>([]);
+  const audioQueueIndexRef = useRef(0);
+  const audioFallbackAttemptedRef = useRef(false);
 
   const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
@@ -311,7 +325,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".quran-ayah, .ayah-action-popover")) return;
+      if (target.closest(".quran-ayah, .ayah-action-popover, .quran-play-button")) return;
       setSelectedAyah(null);
       selectedAyahElement.current = null;
       selectedRangeRef.current = null;
@@ -321,6 +335,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   }, [tafsirOpen]);
 
   function movePage(direction: "previous" | "next") {
+    setShowSaved(false);
+    setRadioOpen(false);
     onChange((current) => {
       const next = current.quranPage === null ? null : adjacentQuranPage(current.quranPage, direction);
       return next === null ? current : { ...current, quranPage: next };
@@ -333,6 +349,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   function chooseSurah(number: number, ayah = 1) {
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
+    setRadioOpen(false);
     setSelectedAyah(null);
     setPopoverPosition(null);
   }
@@ -484,6 +501,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   function returnToReadingMark() {
     if (!readingMark) return;
     setPendingScrollKey(`${readingMark.surah}:${readingMark.ayah}`);
+    setShowSaved(false);
+    setRadioOpen(false);
     setSelectedAyah(null);
     selectedAyahElement.current = null;
     selectedRangeRef.current = null;
