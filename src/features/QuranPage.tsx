@@ -144,7 +144,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [tafsirError, setTafsirError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
-  const [audioQueueMode, setAudioQueueMode] = useState<QuranAudioMode | null>(null);
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
@@ -504,7 +503,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     }
     setPlayingAyah(null);
     audioQueueModeRef.current = null;
-    setAudioQueueMode(null);
     audioQueueRef.current = [];
     setAudioError(ar
       ? "تعذّر تحميل ملف التلاوة. تحقق من اتصالك بالإنترنت وحاول مجددًا."
@@ -544,7 +542,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     audioQueueIndexRef.current = 0;
     audioFallbackAttemptedRef.current = false;
     audioQueueModeRef.current = mode;
-    setAudioQueueMode(mode);
     playAudioQueueItem(0);
   }
 
