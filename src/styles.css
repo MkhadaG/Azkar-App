@@ -1671,3 +1671,7 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   .quran-radio-art-frame img { min-height:260px; max-height:340px; }
   .quran-radio-details { gap:16px; }
 }
+
+/* The Quran workspace supplies its own header and navigation, matching the
+   focused reader layout rather than repeating the app-wide section title bar. */
+.main:has(.quran-page) > .topbar { display: none; }
