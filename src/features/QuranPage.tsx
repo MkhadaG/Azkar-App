@@ -454,28 +454,134 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     }
   }
 
-  async function playSelectedAyah() {
-    if (!selectedAyah || !audioRef.current) return;
+  function audioTrack(surahNumber: number, ayahNumber: number): QuranAudioTrack {
+    const globalOffset = surahs
+      .filter((surah) => surah.number < surahNumber)
+      .reduce((total, surah) => total + surah.numberOfAyahs, 0);
+    const globalAyahNumber = globalOffset + ayahNumber;
+    const surahPart = String(surahNumber).padStart(3, "0");
+    const ayahPart = String(ayahNumber).padStart(3, "0");
+    return {
+      surahNumber,
+      ayahNumber,
+      globalAyahNumber,
+      quranFoundationUrl: "https://verses.quran.foundation/Alafasy/mp3/" + surahPart + ayahPart + ".mp3",
+      fallbackUrl: quranAyahAudioUrl(globalAyahNumber),
+    };
+  }
+
+  function playAudioQueueItem(index: number, useFallback = false) {
     const audio = audioRef.current;
-    if (playingAyah === selectedAyah.number) {
-      audio.pause();
-      audio.currentTime = 0;
-      setPlayingAyah(null);
-      return;
-    }
+    const track = audioQueueRef.current[index];
+    if (!audio || !track) return;
+
+    audioQueueIndexRef.current = index;
+    audioFallbackAttemptedRef.current = useFallback;
     setAudioError("");
     audio.pause();
-    audio.src = quranAyahAudioUrl(selectedAyah.number);
+    audio.src = useFallback ? track.fallbackUrl : track.quranFoundationUrl;
     audio.load();
-    try {
-      await audio.play();
-      setPlayingAyah(selectedAyah.number);
-    } catch {
-      setPlayingAyah(null);
-      setAudioError(ar
-        ? "تعذّر تشغيل التلاوة. تحقق من اتصال الإنترنت وحاول مجددًا."
-        : "Could not play the recitation. Check your internet connection and try again.");
+    void audio.play().then(() => {
+      setPlayingAyah(track.globalAyahNumber);
+    }).catch(() => {
+      if (!useFallback) {
+        playAudioQueueItem(index, true);
+      } else {
+        advanceAfterAudioFailure(index);
+      }
+    });
+  }
+
+  function advanceAfterAudioFailure(index: number) {
+    const queue = audioQueueRef.current;
+    const nextIndex = index + 1;
+    if (audioQueueMode === "surah" && nextIndex < queue.length) {
+      playAudioQueueItem(nextIndex);
+      return;
     }
+    setPlayingAyah(null);
+    setAudioQueueMode(null);
+    audioQueueRef.current = [];
+    setAudioError(ar
+      ? "تعذّر تحميل ملف التلاوة. تحقق من اتصالك بالإنترنت وحاول مجددًا."
+      : "The recitation audio could not be loaded. Check your connection and try again.");
+  }
+
+  function handleQuranAudioError() {
+    const index = audioQueueIndexRef.current;
+    const track = audioQueueRef.current[index];
+    if (!track) return;
+    if (!audioFallbackAttemptedRef.current) {
+      playAudioQueueItem(index, true);
+    } else {
+      advanceAfterAudioFailure(index);
+    }
+  }
+
+  function handleQuranAudioEnded() {
+    const nextIndex = audioQueueIndexRef.current + 1;
+    if (audioQueueMode === "surah" && nextIndex < audioQueueRef.current.length) {
+      playAudioQueueItem(nextIndex);
+      return;
+    }
+    setPlayingAyah(null);
+    setAudioQueueMode(null);
+    audioQueueRef.current = [];
+    audioQueueIndexRef.current = 0;
+  }
+
+  function startQuranAudioQueue(queue: QuranAudioTrack[], mode: QuranAudioMode) {
+    if (queue.length === 0) {
+      setAudioError(ar ? "تعذّر العثور على آيات هذه السورة." : "No verses were found for this Surah.");
+      return;
+    }
+    audioQueueRef.current = queue;
+    audioQueueIndexRef.current = 0;
+    audioFallbackAttemptedRef.current = false;
+    setAudioQueueMode(mode);
+    playAudioQueueItem(0);
+  }
+
+  function stopQuranAudio() {
+    audioRef.current?.pause();
+    if (audioRef.current) audioRef.current.currentTime = 0;
+    audioQueueRef.current = [];
+    audioQueueIndexRef.current = 0;
+    audioFallbackAttemptedRef.current = false;
+    setPlayingAyah(null);
+    setAudioQueueMode(null);
+  }
+
+  async function playSelectedAyah() {
+    if (!selectedAyah) return;
+    if (playingAyah === selectedAyah.number) {
+      stopQuranAudio();
+      return;
+    }
+    startQuranAudioQueue(
+      [audioTrack(selectedAyah.surahNumber, selectedAyah.numberInSurah)],
+      "ayah",
+    );
+  }
+
+  function playSurahOrSelectedVerse() {
+    if (playingAyah !== null) {
+      stopQuranAudio();
+      return;
+    }
+    if (selectedAyah) {
+      startQuranAudioQueue(
+        [audioTrack(selectedAyah.surahNumber, selectedAyah.numberInSurah)],
+        "ayah",
+      );
+      return;
+    }
+    const selectedSurah = surahs.find((surah) => surah.number === state.quranSurah);
+    if (!selectedSurah) return;
+    const queue = Array.from({ length: selectedSurah.numberOfAyahs }, (_, index) =>
+      audioTrack(selectedSurah.number, index + 1),
+    );
+    startQuranAudioQueue(queue, "surah");
   }
 
   function markSelectedAyah() {
