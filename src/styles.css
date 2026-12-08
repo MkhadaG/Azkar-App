@@ -1532,3 +1532,53 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
     margin-bottom: 18px;
   }
 }
+
+
+/* Fullscreen Quran uses the same verse interaction rules and paper blending as
+   the regular reader. The overlay is portalled outside .quran-page. */
+.mushaf-overlay .quran-bismillah-art {
+  display: block;
+  width: min(74%, 620px);
+  max-width: 100%;
+  height: auto;
+  margin: 4px auto 22px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.mushaf-overlay .mushaf-text-flow {
+  direction: rtl;
+  text-align: center;
+  text-align-last: center;
+}
+.mushaf-overlay .quran-ayah {
+  cursor: text;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+.mushaf-overlay .quran-ayah:hover:not(.is-marked),
+.mushaf-overlay .quran-ayah:focus-visible:not(.is-marked) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.mushaf-overlay .quran-ayah.is-marked,
+.mushaf-overlay .quran-ayah.is-marked:hover {
+  border: 0;
+  background: rgba(22, 163, 74, .15);
+  box-shadow: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.mushaf-overlay .quran-ayah-text::selection,
+.mushaf-overlay .quran-ayah-symbol::selection {
+  background: rgba(22, 163, 74, .25);
+  color: inherit;
+}

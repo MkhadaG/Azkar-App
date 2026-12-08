@@ -501,6 +501,12 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
           <div
             className="mushaf-text-flow"
             dir="rtl"
+            onMouseDown={() => {
+              // Clear any previous selection first. Otherwise a plain click can
+              // leave the old browser Range active and reopen the verse toolbar.
+              window.getSelection()?.removeAllRanges();
+              clearAyahSelection();
+            }}
             onMouseUp={handleTextSelection}
           >
             {pageData.ayahs.map((ayah) => {
@@ -532,7 +538,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
                     <span className="quran-ayah-symbol" dir="ltr" aria-label={ar ? `الآية ${ayah.numberInSurah}` : `Ayah ${ayah.numberInSurah}`}>
                       ({ayah.numberInSurah})
                     </span>
-                  </span>{" "}
+                  </span>
                 </span>
               );
             })}
