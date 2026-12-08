@@ -1582,3 +1582,92 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   background: rgba(22, 163, 74, .25);
   color: inherit;
 }
+
+/* Quran workspace header and compact controls match the Photoshop reference. */
+.quran-page { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; gap:8px; }
+.quran-workspace-header { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; min-height:58px; padding:2px 6px 9px; border-bottom:1px solid #23342b; }
+.quran-workspace-brand { grid-column:1; display:flex; align-items:center; gap:10px; width:max-content; max-width:100%; min-width:0; }
+.quran-workspace-bookmark,.quran-workspace-wordmark { display:block; flex:0 0 auto; background:linear-gradient(180deg,#fff5b3 0%,#9c7c45 100%); -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-position:center; mask-position:center; -webkit-mask-size:contain; mask-size:contain; }
+.quran-workspace-bookmark { width:54px; height:45px; -webkit-mask-image:url("https://cdn-icons-png.flaticon.com/512/9960/9960119.png"); mask-image:url("https://cdn-icons-png.flaticon.com/512/9960/9960119.png"); }
+.quran-workspace-wordmark { width:112px; height:39px; -webkit-mask-image:url("https://storage.andalusi.app/media/8901/c/LfsuP8GgdpCsPFsfun29-3x.png"); mask-image:url("https://storage.andalusi.app/media/8901/c/LfsuP8GgdpCsPFsfun29-3x.png"); }
+.quran-workspace-tabs { grid-column:2; display:flex; align-items:center; justify-content:center; align-self:stretch; gap:clamp(16px,2.5vw,36px); white-space:nowrap; }
+.quran-workspace-tab { position:relative; align-self:stretch; display:inline-flex; align-items:center; justify-content:center; padding:0 2px; border:0; border-bottom:2px solid transparent; background:transparent; color:#aab8af; font-size:15px; font-weight:500; cursor:pointer; transition:color .16s ease,border-color .16s ease; }
+.quran-workspace-tab:hover { color:#e4ede7; }
+.quran-workspace-tab.is-active { color:#f0f5f1; border-bottom-color:#b8a06a; font-weight:700; }
+.quran-controls-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(230px,31%); align-items:center; gap:12px; min-height:46px; padding:0 2px 4px; }
+.quran-controls-start { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.quran-control-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:35px; padding:0 11px; border:1px solid #2e4035; border-radius:9px; background:#15241d; color:#d9e3dc; font-size:13px; line-height:1; white-space:nowrap; cursor:pointer; transition:background .15s ease,border-color .15s ease; }
+.quran-control-button:hover:not(:disabled) { border-color:#536e5d; background:#1b2c23; }
+.quran-control-button:disabled { opacity:.48; cursor:not-allowed; }
+.quran-control-button.is-saved { border-color:#8d7548; color:#f2dba1; }
+.quran-control-button.is-playing { border-color:#b89a5c; color:#fff0bc; }
+.quran-expand-control { width:36px; padding:0; }
+.quran-controls-navigation { display:flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+.quran-controls-navigation .btn { min-height:35px; padding-inline:12px; border:1px solid #2e4035; border-radius:8px; background:#15241d; color:#d9e3dc; font-size:13px; }
+.quran-controls-navigation .btn:hover:not(:disabled) { background:#1b2c23; }
+.quran-controls-navigation .page-indicator { display:inline-flex; align-items:center; justify-content:center; min-height:35px; padding:0 12px; border:1px solid #2e4035; border-radius:8px; background:#1a2a21; color:#cbd9d0; font-size:13px; font-variant-numeric:tabular-nums; }
+.quran-surah-selector { display:flex; align-items:center; min-width:0; gap:8px; padding:0 10px; min-height:37px; border:1px solid #9a8b61; border-radius:9px; background:#111d17; color:#d7ddc9; direction:rtl; box-shadow:inset 0 0 0 1px rgba(255,255,255,.025); }
+.quran-surah-selector > span { flex:0 0 auto; color:#b8c5ba; font-size:12px; }
+.quran-surah-selector .input { flex:1 1 auto; min-width:0; min-height:30px; padding:0 2px; border:0; background:transparent; color:#e4e9e4; font-size:13px; box-shadow:none; }
+.quran-page .reader { flex:1 1 auto; min-height:0; }
+.quran-page .reader .mushaf-sheet { border-radius:2px; }
+.quran-saved-view { flex:1 1 auto; min-height:0; overflow:auto; }
+.quran-radio-page { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; gap:18px; padding:clamp(10px,2vw,22px); border:1px solid #2a3c31; border-radius:10px; background:linear-gradient(160deg,#111e17 0%,#0c1510 100%); color:#e7eee8; }
+.quran-radio-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.quran-radio-heading h2 { margin-top:2px; color:#f1f5f1; font-size:clamp(20px,2vw,27px); }
+.quran-radio-eyebrow { color:#c9ab6e; font-size:12px; font-weight:700; }
+.quran-radio-subtitle { margin-top:5px; color:#9caaa0; font-size:13px; }
+.quran-radio-refresh { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 12px; border:1px solid #34483b; border-radius:8px; background:#16241c; color:#dce5de; cursor:pointer; }
+.quran-radio-refresh:disabled { opacity:.55; cursor:default; }
+.quran-radio-refresh > span { font-size:18px; line-height:1; }
+.quran-radio-refresh .is-spinning { display:inline-block; animation:quran-radio-spin .8s linear infinite; }
+@keyframes quran-radio-spin { to { transform:rotate(360deg); } }
+.quran-radio-player { display:grid; grid-template-columns:minmax(220px,.82fr) minmax(0,1.18fr); flex:1 1 auto; min-height:0; gap:clamp(18px,3vw,34px); align-items:stretch; padding:clamp(12px,2vw,22px); border:1px solid #314538; border-radius:12px; background:#17251d; }
+.quran-radio-art-frame { position:relative; min-height:280px; overflow:hidden; border:1px solid #a68c54; border-radius:10px; background:#1b241d; box-shadow:0 0 0 5px rgba(178,150,87,.08),0 16px 38px rgba(0,0,0,.24); }
+.quran-radio-art-frame img { display:block; width:100%; height:100%; min-height:280px; object-fit:cover; object-position:center 45%; }
+.quran-radio-art-fallback { display:grid; width:100%; min-height:280px; height:100%; place-items:center; color:#d8c18c; font-family:"Azkar Quran","Azkar Amiri",serif; font-size:30px; background:radial-gradient(circle at 50% 30%,#59624c,#17251d 70%); }
+.quran-radio-art-shade { position:absolute; inset:30% 0 0; background:linear-gradient(180deg,transparent,rgba(0,0,0,.38)); pointer-events:none; }
+.quran-radio-art-play { position:absolute; left:50%; top:50%; display:grid; width:70px; height:70px; place-items:center; padding:0 0 0 3px; transform:translate(-50%,-50%); border:1px solid rgba(255,245,179,.8); border-radius:50%; background:linear-gradient(180deg,#fff5b3 0%,#9c7c45 100%); color:#152016; font-size:26px; font-weight:700; box-shadow:0 8px 26px rgba(0,0,0,.35); cursor:pointer; }
+.quran-radio-art-play:disabled { opacity:.55; cursor:not-allowed; }
+.quran-radio-details { display:flex; flex-direction:column; justify-content:space-between; min-width:0; gap:20px; padding-block:4px; }
+.quran-radio-status-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.quran-radio-live { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid #435346; border-radius:20px; color:#c6d1c9; font-size:12px; font-weight:700; }
+.quran-radio-live.is-live { border-color:rgba(67,190,126,.38); background:rgba(42,147,94,.12); color:#8ce0ae; }
+.quran-radio-live-dot { width:7px; height:7px; border-radius:50%; background:#89978d; }
+.quran-radio-live.is-live .quran-radio-live-dot { background:#4cd38a; box-shadow:0 0 0 4px rgba(76,211,138,.12); }
+.quran-radio-listeners { display:inline-flex; align-items:center; gap:6px; color:#a9b7ac; font-size:12px; }
+.quran-radio-listeners > span:first-child { color:#c7ad72; }
+.quran-radio-track { padding-top:10px; }
+.quran-radio-track-label { color:#c8aa6d; font-size:11px; font-weight:700; letter-spacing:.08em; }
+.quran-radio-track h3 { margin-top:9px; color:#f3f5ef; font-size:clamp(22px,2.4vw,32px); line-height:1.45; }
+.quran-radio-track p { margin-top:9px; color:#a8b8ac; font-size:15px; }
+.quran-radio-progress { margin-top:auto; }
+.quran-radio-progress-track { height:4px; overflow:hidden; border-radius:8px; background:#34443a; }
+.quran-radio-progress-track > span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#9c7c45,#fff5b3); }
+.quran-radio-time { display:flex; justify-content:space-between; margin-top:7px; color:#8f9e94; font-size:11px; font-variant-numeric:tabular-nums; }
+.quran-radio-main-play { display:inline-flex; align-items:center; justify-content:center; gap:12px; min-height:46px; padding:0 20px; border:1px solid #b69a60; border-radius:9px; background:linear-gradient(180deg,#fff5b3 0%,#9c7c45 100%); color:#182017; font-size:14px; font-weight:700; cursor:pointer; }
+.quran-radio-main-play:disabled { opacity:.5; cursor:not-allowed; }
+.quran-radio-main-play > span { font-size:17px; }
+.quran-radio-footnote { color:#788a7e; font-size:11px; text-align:center; }
+.quran-radio-error { color:#f0a399; font-size:12px; text-align:center; }
+@media (max-width:1020px) {
+  .quran-controls-row { grid-template-columns:minmax(0,1fr) minmax(200px,32%); gap:8px; }
+  .quran-controls-navigation { grid-column:1; grid-row:2; justify-content:flex-start; }
+  .quran-surah-selector { grid-column:2; grid-row:1 / span 2; }
+  .quran-controls-start { grid-column:1; grid-row:1; }
+}
+@media (max-width:700px) {
+  .quran-workspace-header { grid-template-columns:1fr; gap:5px; padding-bottom:4px; }
+  .quran-workspace-brand { display:none; }
+  .quran-workspace-tabs { grid-column:1; min-height:42px; gap:22px; }
+  .quran-workspace-tab { font-size:14px; }
+  .quran-controls-row { grid-template-columns:1fr; gap:7px; }
+  .quran-controls-start { grid-column:1; grid-row:1; }
+  .quran-controls-navigation { grid-column:1; grid-row:2; justify-content:center; }
+  .quran-surah-selector { grid-column:1; grid-row:3; }
+  .quran-radio-page { padding:10px; gap:12px; }
+  .quran-radio-player { grid-template-columns:1fr; gap:16px; }
+  .quran-radio-art-frame { min-height:260px; }
+  .quran-radio-art-frame img { min-height:260px; max-height:340px; }
+  .quran-radio-details { gap:16px; }
+}
