@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { AppState } from "../app/model";
+import type { AppState, NavSection } from "../app/model";
 import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
+import { QuranRadioPage } from "./QuranRadioPage";
+import { fetchQuranFoundationAudioUrl } from "../services/quranAudio";
+import { fetchMenhagSurahAudioUrl } from "../services/radio";
 import {
   adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
   fetchSurahList, quranAyahAudioUrl, type QuranPage as QuranPageData,
@@ -16,6 +19,7 @@ interface QuranPageProps {
   state: AppState;
   text: (typeof copy)["ar"] | (typeof copy)["en"];
   onChange: (update: (state: AppState) => AppState) => void;
+  onNavigate: (section: NavSection) => void;
 }
 interface SelectedAyah {
   key: string;
@@ -115,7 +119,7 @@ function ayahDisplayText(
   return displayText.trim();
 }
 
-export function QuranPage({ state, text, onChange }: QuranPageProps) {
+export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps) {
   const { language } = state.preferences;
   const ar = language === "ar";
   const page = state.quranPage;
@@ -125,6 +129,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
+  const [showRadio, setShowRadio] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [selectedAyah, setSelectedAyah] = useState<SelectedAyah | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
@@ -134,6 +139,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [tafsirError, setTafsirError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
+  const [playingSurah, setPlayingSurah] = useState<number | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
@@ -196,6 +203,13 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     setPopoverPosition(null);
     setTafsirOpen(false);
   }, [page]);
+
+  useEffect(() => {
+    if (!showRadio) return;
+    audioRef.current?.pause();
+    setPlayingAyah(null);
+    setPlayingSurah(null);
+  }, [showRadio]);
 
   useEffect(() => {
     if (!pageData || pageData.number !== state.quranPage || pageData.ayahs.length === 0) return;
@@ -333,6 +347,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   function chooseSurah(number: number, ayah = 1) {
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
+    setShowRadio(false);
     setSelectedAyah(null);
     setPopoverPosition(null);
   }
@@ -446,18 +461,62 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       setPlayingAyah(null);
       return;
     }
+
     setAudioError("");
-    audio.pause();
-    audio.src = quranAyahAudioUrl(selectedAyah.number);
-    audio.load();
+    setAudioLoading(true);
     try {
+      const officialUrl = await fetchQuranFoundationAudioUrl("verse", selectedAyah.surahNumber, selectedAyah.numberInSurah);
+      const audioUrl = officialUrl ?? quranAyahAudioUrl(selectedAyah.number);
+      audio.pause();
+      audio.src = audioUrl;
+      audio.load();
       await audio.play();
       setPlayingAyah(selectedAyah.number);
+      setPlayingSurah(null);
     } catch {
       setPlayingAyah(null);
       setAudioError(ar
-        ? "تعذّر تشغيل التلاوة. تحقق من اتصال الإنترنت وحاول مجددًا."
-        : "Could not play the recitation. Check your internet connection and try again.");
+        ? "تعذّر تشغيل تلاوة الآية. تحقق من اتصالك وحاول مجددًا."
+        : "Could not play this Ayah. Check your connection and try again.");
+    } finally {
+      setAudioLoading(false);
+    }
+  }
+
+  async function playCurrentSelectionOrSurah() {
+    if (selectedAyah) {
+      await playSelectedAyah();
+      return;
+    }
+    if (!audioRef.current) return;
+
+    const audio = audioRef.current;
+    if (playingSurah === state.quranSurah) {
+      audio.pause();
+      audio.currentTime = 0;
+      setPlayingSurah(null);
+      return;
+    }
+
+    setAudioError("");
+    setAudioLoading(true);
+    try {
+      const officialUrl = await fetchQuranFoundationAudioUrl("chapter", state.quranSurah);
+      const audioUrl = officialUrl ?? await fetchMenhagSurahAudioUrl(state.quranSurah);
+      if (!audioUrl) throw new Error("No audio source is available for this Surah.");
+      audio.pause();
+      audio.src = audioUrl;
+      audio.load();
+      await audio.play();
+      setPlayingSurah(state.quranSurah);
+      setPlayingAyah(null);
+    } catch (reason) {
+      setPlayingSurah(null);
+      setAudioError(ar
+        ? "تعذّر تشغيل السورة كاملة. تحقق من اتصالك وحاول مجددًا."
+        : (reason instanceof Error ? reason.message : "Could not play this Surah."));
+    } finally {
+      setAudioLoading(false);
     }
   }
 
@@ -660,7 +719,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       </button>
       <span className="ayah-action-divider" aria-hidden="true" />
       <button type="button" className="ayah-action-button" onClick={() => void playSelectedAyah()} title={ar ? "استماع إلى الآية" : "Play recitation"}>
-        <Icon name={playingAyah === selectedAyah.number ? "check" : "play"} size={16} />
+        <Icon name={playingAyah === selectedAyah.number ? "pause" : "play"} size={16} />
         <span>{playingAyah === selectedAyah.number ? "إيقاف" : "استماع"}</span>
       </button>
     </div>,
