@@ -739,7 +739,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           <span className="quran-portal-book" aria-hidden="true" />
           <span className="quran-portal-wordmark" aria-hidden="true" />
         </button>
-        <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="rtl">
+        <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="ltr">
           <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
             {ar ? "المحفوظات" : "Saved"}
             <span className="quran-tab-count">{state.quranBookmarks.length}</span>
