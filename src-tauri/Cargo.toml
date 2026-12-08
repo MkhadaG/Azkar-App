@@ -1,6 +1,6 @@
 [package]
 name = "azkar"
-version = "0.4.28"
+version = "0.4.29"
 description = "A calm, private companion for everyday worship"
 authors = ["Azkar"]
 edition = "2021"
