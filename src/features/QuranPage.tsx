@@ -797,51 +797,85 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       <audio
         ref={audioRef}
         preload="none"
-        onEnded={() => setPlayingAyah(null)}
-        onError={() => {
-          setPlayingAyah(null);
-          setAudioError(ar ? "تعذّر تحميل التلاوة الصوتية." : "The recitation audio could not be loaded.");
-        }}
+        onEnded={handleQuranAudioEnded}
+        onError={handleQuranAudioError}
       />
 
-      <section className="card quran-bar">
-        <label className="field-inline">
-          <span className="eyebrow">{ar ? "اختيار السورة" : "Go to surah"}</span>
-          <select className="input" value={state.quranSurah} onChange={(event) => chooseSurah(Number(event.target.value))}>
-            {surahs.map((surah) => (
-              <option value={surah.number} key={surah.number}>
-                {String(surah.number).padStart(3, "0")} · {surah.name} · {surah.englishName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="quran-nav">
-          {previousButton}
-          <span className="page-indicator" dir="ltr">{pageLabel}</span>
-          {nextButton}
+      <header className="quran-workspace-header" dir="ltr">
+        <div className="quran-workspace-brand" aria-label="القرآن الكريم">
+          <span className="quran-workspace-bookmark" aria-hidden="true" />
+          <span className="quran-workspace-wordmark" aria-hidden="true" />
         </div>
-        <div className="quran-tools">
-          {readingMark && (
-            <button type="button" className="btn btn-soft" onClick={returnToReadingMark}>
-              <Icon name="bookmark" size={17} />
-              {ar ? "العودة للعلامة" : "Go to mark"}
-            </button>
-          )}
+        <nav className="quran-workspace-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="rtl">
           <button
             type="button"
-            className={`btn ${bookmarked ? "btn-soft" : "btn-outline"}`}
-            onClick={toggleBookmark}
-            aria-pressed={bookmarked}
-            disabled={pageData?.number !== page}
+            className={`quran-workspace-tab${showSaved ? " is-active" : ""}`}
+            onClick={() => { stopQuranAudio(); setRadioOpen(false); setShowSaved(true); }}
           >
-            <Icon name={bookmarked ? "bookmark" : "bookmarkOutline"} size={17} />
-            {ar ? "حفظ الموضع" : "Save place"}
+            {ar ? "المحفوظات" : "Bookmarks"}
           </button>
-          <button type="button" className={`btn ${showSaved ? "btn-soft" : "btn-ghost"}`} onClick={() => setShowSaved((value) => !value)} aria-pressed={showSaved}>
-            {ar ? "المحفوظات" : "Saved"} · {state.quranBookmarks.length}
+          <button
+            type="button"
+            className={`quran-workspace-tab${radioOpen ? " is-active" : ""}`}
+            onClick={() => { stopQuranAudio(); setShowSaved(false); setRadioOpen(true); }}
+          >
+            {ar ? "الاستماع" : "Listen"}
           </button>
-        </div>
-      </section>
+          <button
+            type="button"
+            className={`quran-workspace-tab${!showSaved && !radioOpen ? " is-active" : ""}`}
+            onClick={() => { setShowSaved(false); setRadioOpen(false); }}
+          >
+            {ar ? "المصحف" : "Mushaf"}
+          </button>
+        </nav>
+      </header>
+
+      {!showSaved && !radioOpen && (
+        <section className="quran-controls-row" dir="ltr">
+          <div className="quran-controls-start">
+            <button type="button" className="quran-control-button quran-expand-control" onClick={() => void openFullscreen()} title={ar ? "ملء الشاشة" : "Fullscreen"} aria-label={ar ? "ملء الشاشة" : "Fullscreen"}>
+              <Icon name="fullscreen" size={17} />
+            </button>
+            <button
+              type="button"
+              className={`quran-control-button quran-play-button${playingAyah !== null ? " is-playing" : ""}`}
+              onClick={playSurahOrSelectedVerse}
+              title={ar ? "تشغيل الآية المحددة أو السورة كاملة" : "Play selected verse or the whole Surah"}
+            >
+              <span>{playingAyah !== null ? (ar ? "إيقاف الصوت" : "Stop audio") : (ar ? "تشغيل الصوت" : "Play audio")}</span>
+              <Icon name={playingAyah !== null ? "check" : "play"} size={16} />
+            </button>
+            <button type="button" className={`quran-control-button${bookmarked ? " is-saved" : ""}`} onClick={toggleBookmark} aria-pressed={bookmarked} disabled={pageData?.number !== page}>
+              <span>{ar ? "حفظ الموضع" : "Save place"}</span>
+              <Icon name={bookmarked ? "bookmark" : "bookmarkOutline"} size={16} />
+            </button>
+            {readingMark && (
+              <button type="button" className="quran-control-button quran-return-mark" onClick={returnToReadingMark}>
+                <span>{ar ? "العودة للعلامة" : "Go to mark"}</span>
+                <Icon name="bookmark" size={15} />
+              </button>
+            )}
+          </div>
+
+          <div className="quran-nav quran-controls-navigation">
+            {nextButton}
+            <span className="page-indicator" dir="ltr">{pageLabel}</span>
+            {previousButton}
+          </div>
+
+          <label className="quran-surah-selector" dir="rtl">
+            <span>{ar ? "السورة:" : "Surah:"}</span>
+            <select className="input" value={state.quranSurah} onChange={(event) => chooseSurah(Number(event.target.value))}>
+              {surahs.map((surah) => (
+                <option value={surah.number} key={surah.number}>
+                  {String(surah.number).padStart(3, "0")} · {surah.name} · {surah.englishName}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      )}
 
       {error && (
         <div className="notice notice-error" role="alert">
@@ -856,8 +890,10 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         </div>
       )}
 
-      {showSaved ? (
-        <section className="card">
+      {radioOpen ? (
+        <QuranRadioPage ar={ar} />
+      ) : showSaved ? (
+        <section className="card quran-saved-view">
           <div className="card-head"><h2>{ar ? "مواضع القراءة المحفوظة" : "Saved reading positions"}</h2></div>
           {state.quranBookmarks.length === 0 ? (
             <p className="muted">{ar ? "لا توجد مواضع محفوظة بعد." : "No saved positions yet."}</p>
