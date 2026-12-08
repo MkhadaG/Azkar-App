@@ -244,6 +244,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     observer.observe(flow);
     if (flow.parentElement) observer.observe(flow.parentElement);
     scheduleFit();
+    void document.fonts.ready.then(scheduleFit);
 
     return () => {
       observer.disconnect();
