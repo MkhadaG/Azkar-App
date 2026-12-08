@@ -42,14 +42,13 @@ function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
 
 function BismillahArtwork() {
   return (
-    <div
+    <img
       className="quran-bismillah-art"
-      role="img"
-      aria-label="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-      dir="rtl"
-    >
-      بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-    </div>
+      src="https://upload.wikimedia.org/wikipedia/commons/1/15/Basmala.png"
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }
 
@@ -127,7 +126,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [retryToken, setRetryToken] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [hoveredAyahKey, setHoveredAyahKey] = useState<string | null>(null);
   const [selectedAyah, setSelectedAyah] = useState<SelectedAyah | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
   const [tafsirOpen, setTafsirOpen] = useState(false);
@@ -142,7 +140,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const selectedRangeRef = useRef<Range | null>(null);
   const ayahElements = useRef(new Map<string, HTMLSpanElement>());
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const quranTextFlowRef = useRef<HTMLDivElement | null>(null);
 
   const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
@@ -193,70 +190,9 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   }, [state.quranPage, retryToken]);
 
   useEffect(() => {
-    const flow = quranTextFlowRef.current;
-    if (!flow) return;
-
-    let animationFrame = 0;
-    const fitPageText = () => {
-      animationFrame = 0;
-      if (flow.clientHeight <= 0) return;
-
-      // Start with the normal reading size, then only reduce it as much as
-      // needed to fit the complete Mushaf page in the available window.
-      flow.style.fontSize = "";
-      flow.style.lineHeight = "";
-      const baseSize = Number.parseFloat(window.getComputedStyle(flow).fontSize) || 28;
-      let fontSize = Math.min(baseSize, 30);
-      let lineHeight = 1.95;
-
-      const applySize = () => {
-        flow.style.fontSize = `${fontSize}px`;
-        flow.style.lineHeight = String(lineHeight);
-      };
-      const isOverflowing = () => flow.scrollHeight > flow.clientHeight + 1;
-
-      applySize();
-
-      while (isOverflowing() && lineHeight > 1.55) {
-        lineHeight = Math.max(1.55, lineHeight - 0.05);
-        applySize();
-      }
-      while (isOverflowing() && fontSize > 15) {
-        fontSize = Math.max(15, fontSize - 0.5);
-        applySize();
-      }
-      while (isOverflowing() && lineHeight > 1.35) {
-        lineHeight = Math.max(1.35, lineHeight - 0.05);
-        applySize();
-      }
-      while (isOverflowing() && fontSize > 12.5) {
-        fontSize = Math.max(12.5, fontSize - 0.5);
-        applySize();
-      }
-    };
-
-    const scheduleFit = () => {
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
-      animationFrame = window.requestAnimationFrame(fitPageText);
-    };
-
-    const observer = new ResizeObserver(scheduleFit);
-    observer.observe(flow);
-    if (flow.parentElement) observer.observe(flow.parentElement);
-    scheduleFit();
-    void document.fonts.ready.then(scheduleFit);
-
-    return () => {
-      observer.disconnect();
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
-    };
-  }, [pageData, page, fullscreen]);
-
-  useEffect(() => {
     setSelectedAyah(null);
     selectedAyahElement.current = null;
     selectedRangeRef.current = null;
-    setHoveredAyahKey(null);
     setPopoverPosition(null);
     setTafsirOpen(false);
   }, [page]);
@@ -330,7 +266,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     });
     setShowSaved(false);
     setSelectedAyah(null);
-    setHoveredAyahKey(null);
     setPopoverPosition(null);
   }
 
@@ -338,20 +273,19 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
     setSelectedAyah(null);
-    setHoveredAyahKey(null);
     setPopoverPosition(null);
   }
 
-  function selectAyah(ayah: QuranPageVerse, element: HTMLSpanElement) {
+  function clearAyahSelection() {
+    setSelectedAyah(null);
+    selectedAyahElement.current = null;
+    selectedRangeRef.current = null;
+    setPopoverPosition(null);
+  }
+
+  function selectAyah(ayah: QuranPageVerse, element: HTMLSpanElement, range: Range) {
     const selected = selectedAyahFromVerse(ayah);
-    const selection = window.getSelection();
-    const focusNode = selection?.focusNode;
-    const focusElement = focusNode instanceof Element ? focusNode : focusNode?.parentElement;
-    selectedRangeRef.current = selection && !selection.isCollapsed &&
-      selection.toString().trim().length > 0 && selection.rangeCount > 0 &&
-      focusElement?.closest(".quran-ayah") === element
-      ? selection.getRangeAt(0).cloneRange()
-      : null;
+    selectedRangeRef.current = range.cloneRange();
     selectedAyahElement.current = element;
     setSelectedAyah(selected);
     setAudioError("");
@@ -367,18 +301,44 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
 
   function handleTextSelection() {
     const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || !selection.toString().trim() || selection.rangeCount === 0) return;
+    if (!selection || selection.isCollapsed || !selection.toString().trim() || selection.rangeCount === 0 || !pageData) {
+      clearAyahSelection();
+      return;
+    }
 
-    const focusNode = selection.focusNode;
-    const focusElement = focusNode instanceof Element ? focusNode : focusNode?.parentElement;
-    const element = focusElement?.closest<HTMLSpanElement>(".quran-ayah");
-    const key = element?.dataset.ayahKey;
-    if (!element || !key || !pageData) return;
+    const getAyahElement = (node: Node | null): HTMLSpanElement | null => {
+      if (!node) return null;
+      const element = node instanceof Element ? node : node.parentElement;
+      return element?.closest<HTMLSpanElement>(".quran-ayah") ?? null;
+    };
+
+    const anchorAyah = getAyahElement(selection.anchorNode);
+    const focusAyah = getAyahElement(selection.focusNode);
+    const anchorFlow = anchorAyah?.closest(".mushaf-text-flow");
+    const focusFlow = focusAyah?.closest(".mushaf-text-flow");
+
+    // Ignore selections that begin or end outside an Ayah, including the
+    // decorative Bismillah image. This keeps the toolbar tied to verse text.
+    if (!anchorAyah || !focusAyah || !anchorFlow || anchorFlow !== focusFlow) {
+      clearAyahSelection();
+      return;
+    }
+
+    const key = focusAyah.dataset.ayahKey;
+    if (!key) {
+      clearAyahSelection();
+      return;
+    }
 
     const ayah = pageData.ayahs.find((item) =>
       `${item.surah.number}:${item.numberInSurah}` === key,
     );
-    if (ayah) selectAyah(ayah, element);
+    if (!ayah) {
+      clearAyahSelection();
+      return;
+    }
+
+    selectAyah(ayah, focusAyah, selection.getRangeAt(0));
   }
 
   async function openFullscreen() {
@@ -539,7 +499,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       ) : (
         <div className="mushaf-text-scroll">
           <div
-            ref={quranTextFlowRef}
             className="mushaf-text-flow"
             dir="rtl"
             onMouseUp={handleTextSelection}
@@ -547,7 +506,6 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
             {pageData.ayahs.map((ayah) => {
               const key = `${ayah.surah.number}:${ayah.numberInSurah}`;
               const marked = readingMark?.surah === ayah.surah.number && readingMark.ayah === ayah.numberInSurah;
-              const highlighted = selectedAyah?.key === key || hoveredAyahKey === key;
               return (
                 <span key={key} className="quran-ayah-wrap">
                   {ayah.numberInSurah === 1 && ayah.surah.number !== 1 && ayah.surah.number !== 9 && (
@@ -562,23 +520,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
                         ayahElements.current.delete(key);
                       }
                     }}
-                    className={`quran-ayah${highlighted ? " is-highlighted" : ""}${marked ? " is-marked" : ""}`}
+                    className={`quran-ayah${marked ? " is-marked" : ""}`}
                     data-ayah-key={key}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={selectedAyah?.key === key}
-                    aria-label={`${ayah.surah.name}, ${ar ? "الآية" : "Ayah"} ${ayah.numberInSurah}`}
-                    onMouseEnter={() => setHoveredAyahKey(key)}
-                    onMouseLeave={() => setHoveredAyahKey((current) => current === key ? null : current)}
-                    onFocus={() => setHoveredAyahKey(key)}
-                    onBlur={() => setHoveredAyahKey((current) => current === key ? null : current)}
-                    onClick={(event) => selectAyah(ayah, event.currentTarget)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        selectAyah(ayah, event.currentTarget);
-                      }
-                    }}
                   >
                     <span className="quran-ayah-text">{ayahDisplayText(ayah.text, ayah.surah.number, ayah.numberInSurah)}</span>
                     {marked && (

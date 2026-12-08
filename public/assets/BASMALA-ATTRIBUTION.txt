@@ -1,0 +1,10 @@
+Basmala calligraphy image
+==========================
+
+Source: https://commons.wikimedia.org/wiki/File:Basmala.png
+Original image: https://upload.wikimedia.org/wikipedia/commons/1/15/Basmala.png
+Artist: Baba66
+License: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0) and GNU Free Documentation License 1.2 or later.
+License details: https://creativecommons.org/licenses/by-sa/3.0/ and https://www.gnu.org/licenses/fdl-1.3.html
+
+The original PNG is displayed with CSS mix-blend-mode: multiply so its white field blends into the Quran page background. The image itself is not altered.

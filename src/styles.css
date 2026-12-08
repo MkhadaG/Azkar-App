@@ -1454,3 +1454,81 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   .quran-page .quran-bar .field-inline .eyebrow { display: none; }
   .quran-page .quran-bismillah-art { margin-bottom: 2px; font-size: 26px; line-height: 1.25; }
 }
+
+
+/* Center Quran reading content and keep the text readable in small windows. */
+.quran-page .mushaf-text-flow {
+  text-align: center;
+  text-align-last: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b7a77b transparent;
+  font-size: clamp(20px, 2.4vw, 29px);
+  line-height: 2.05;
+}
+.quran-page .quran-bismillah-art {
+  display: block;
+  width: min(74%, 620px);
+  max-width: 100%;
+  height: auto;
+  margin: 4px auto 22px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.quran-page .quran-ayah {
+  padding: 0 .025em;
+  margin: 0;
+  border: 0;
+  border-radius: .16em;
+  background: transparent;
+  box-shadow: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: none;
+}
+.quran-page .quran-ayah:hover,
+.quran-page .quran-ayah:focus-visible {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.quran-page .quran-ayah.is-marked {
+  border: 0;
+  background: rgba(22, 163, 74, .15);
+  box-shadow: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.quran-page .mushaf-text-flow::selection,
+.quran-page .mushaf-text-flow *::selection {
+  background: rgba(22, 163, 74, .25);
+  color: inherit;
+}
+@media (max-width: 819px) {
+  .quran-page .mushaf-text-flow {
+    font-size: clamp(20px, 4.8vw, 24px);
+    line-height: 2.05;
+  }
+  .quran-page .quran-bismillah-art {
+    width: min(82%, 500px);
+    margin-bottom: 20px;
+  }
+}
+@media (max-height: 620px) {
+  .quran-page .mushaf-text-flow {
+    font-size: clamp(20px, 2.2vw, 25px);
+    line-height: 1.95;
+  }
+  .quran-page .quran-bismillah-art {
+    width: min(66%, 500px);
+    margin-top: 2px;
+    margin-bottom: 18px;
+  }
+}
