@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../components/Icon";
 import { fetchQuranRadioStatus, type QuranRadioStatus } from "../services/radio";
 
 const KAABA_IMAGE = "https://upload.wikimedia.org/wikipedia/commons/4/42/Kaaba%2C_Masjid_Al_Haram%2C_Mecca.jpg";
