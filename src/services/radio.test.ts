@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchQuranRadioStation, startQuranRadio } from "./radio";
+import { fetchQuranRadioStation, getQuranRadioPlaybackState, startQuranRadio } from "./radio";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -58,12 +58,19 @@ describe("fetchQuranRadioStation", () => {
 
 describe("startQuranRadio", () => {
   it("starts a station already loaded by the page without fetching again after the click", async () => {
+    let audioInstance: FakeAudio | null = null;
     class FakeAudio extends EventTarget {
       preload = "none";
       volume = 1;
       src = "";
       play = vi.fn().mockResolvedValue(undefined);
-      pause = vi.fn();
+      constructor() {
+        super();
+        audioInstance = this;
+      }
+      pause() {
+        this.dispatchEvent(new Event("pause"));
+      }
       load = vi.fn();
     }
     vi.stubGlobal("Audio", FakeAudio);
@@ -76,7 +83,13 @@ describe("startQuranRadio", () => {
       url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
     };
 
-    await expect(startQuranRadio(station)).resolves.toEqual(station);
+    const pendingPlayback = startQuranRadio(station);
+    // play() must run before this call yields, and the pause event caused by
+    // replacing a stream must not clear the in-progress loading state.
+    expect(audioInstance?.play).toHaveBeenCalledOnce();
+    expect(getQuranRadioPlaybackState().loading).toBe(true);
+    await expect(pendingPlayback).resolves.toEqual(station);
+    expect(getQuranRadioPlaybackState().playing).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
