@@ -491,7 +491,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     if (!audioRef.current) return;
 
     const audio = audioRef.current;
-    if (playingSurah === state.quranSurah) {
+    if (playingSurah === state.quranSurah || playingAyah !== null) {
       audio.pause();
       audio.currentTime = 0;
       setPlayingSurah(null);
