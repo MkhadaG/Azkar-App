@@ -6,9 +6,14 @@ afterEach(() => {
 });
 
 describe("cleanQuranTextForDisplay", () => {
-  it("removes the unwanted U+06DF mark while preserving other Quranic diacritics", () => {
+  it("removes the filled-centre stop mark (U+06EC) and the existing U+06DF mark", () => {
+    expect(cleanQuranTextForDisplay("عَذَابٌ عَظِيمٌ۬")).toBe("عَذَابٌ عَظِيمٌ");
     expect(cleanQuranTextForDisplay("ا۟لرَّحْمَٰن")).toBe("الرَّحْمَٰن");
     expect(cleanQuranTextForDisplay("سُورَةُ ا۟لْفَاتِحَةِ")).toBe("سُورَةُ الْفَاتِحَةِ");
+  });
+
+  it("preserves other Quranic pause marks and normal vowel diacritics", () => {
+    expect(cleanQuranTextForDisplay("غِشَاوَةٌۖ")).toBe("غِشَاوَةٌۖ");
   });
 });
 

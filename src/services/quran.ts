@@ -12,12 +12,13 @@ export interface SurahInfo {
 }
 
 /**
- * Remove the small high rounded zero (U+06DF), which the chosen display font
- * renders as a distracting black circle in the reader. Other Quranic marks
- * and diacritics are intentionally preserved.
+ * Remove Quranic annotation marks that the chosen display font renders as
+ * distracting filled circles: U+06DF (small high rounded zero) and U+06EC
+ * (rounded high stop with filled centre). Preserve the other Quranic marks
+ * and ordinary recitation diacritics.
  */
 export function cleanQuranTextForDisplay(value: string): string {
-  return value.replace(/\u06DF/gu, "");
+  return value.replace(/[\u06DF\u06EC]/gu, "");
 }
 
 export interface QuranPageVerse {
