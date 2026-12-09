@@ -15,7 +15,7 @@ Get the two resource IDs from the separate resource catalogues:
 - Chapter reciter ID: `/resources/chapter_reciters`
 - Ayah-by-ayah recitation ID: `/resources/recitations`
 
-These IDs are different types and must not be interchanged.
+Choose **Mishari Rashid al-Afasy (Murattal)** in each catalogue so the chapter and verse playback use the same reciter. Copy each catalogue's ID into its matching variable below. These IDs are different types and must not be interchanged. The documented single-Ayah route is `/recitations/{recitation_id}/by_ayah/{surah}:{ayah}`; chapter playback uses `/chapter_recitations/{reciter_id}/{surah}`.
 
 ## 2. Deploy the API
 
