@@ -36,7 +36,7 @@ export function FeatureView({ section, state, text, hadith, onNavigate, onChange
       {section === "prayer" && (
         <PrayerPage state={state} text={text} onOpenSettings={() => onNavigate("settings")} schedules={schedules} loading={loading} error={error} refresh={refresh} />
       )}
-      {section === "quran" && <QuranPage state={state} text={text} onChange={onChange} />}
+      {section === "quran" && <QuranPage state={state} text={text} onChange={onChange} onNavigate={onNavigate} />}
       {section === "azkar" && <AzkarPage state={state} onChange={onChange} />}
       {section === "reminders" && <RemindersPage state={state} onChange={onChange} />}
       {section === "tasbih" && <TasbihPage state={state} onChange={onChange} />}

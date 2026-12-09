@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { AppState } from "../app/model";
+import type { AppState, NavSection } from "../app/model";
 import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
+import { QuranRadioPage } from "./QuranRadioPage";
+import { fetchQuranFoundationAudioUrl } from "../services/quranAudio";
+import { fetchMenhagSurahAudioUrl } from "../services/radio";
 import {
   adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
   fetchSurahList, quranAyahAudioUrl, type QuranPage as QuranPageData,
@@ -16,6 +19,7 @@ interface QuranPageProps {
   state: AppState;
   text: (typeof copy)["ar"] | (typeof copy)["en"];
   onChange: (update: (state: AppState) => AppState) => void;
+  onNavigate: (section: NavSection) => void;
 }
 interface SelectedAyah {
   key: string;
@@ -115,7 +119,7 @@ function ayahDisplayText(
   return displayText.trim();
 }
 
-export function QuranPage({ state, text, onChange }: QuranPageProps) {
+export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps) {
   const { language } = state.preferences;
   const ar = language === "ar";
   const page = state.quranPage;
@@ -125,6 +129,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
+  const [showRadio, setShowRadio] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [selectedAyah, setSelectedAyah] = useState<SelectedAyah | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
@@ -134,6 +139,8 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   const [tafsirError, setTafsirError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
+  const [playingSurah, setPlayingSurah] = useState<number | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
@@ -196,6 +203,13 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
     setPopoverPosition(null);
     setTafsirOpen(false);
   }, [page]);
+
+  useEffect(() => {
+    if (!showRadio) return;
+    audioRef.current?.pause();
+    setPlayingAyah(null);
+    setPlayingSurah(null);
+  }, [showRadio]);
 
   useEffect(() => {
     if (!pageData || pageData.number !== state.quranPage || pageData.ayahs.length === 0) return;
@@ -333,6 +347,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   function chooseSurah(number: number, ayah = 1) {
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
+    setShowRadio(false);
     setSelectedAyah(null);
     setPopoverPosition(null);
   }
@@ -446,18 +461,62 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       setPlayingAyah(null);
       return;
     }
+
     setAudioError("");
-    audio.pause();
-    audio.src = quranAyahAudioUrl(selectedAyah.number);
-    audio.load();
+    setAudioLoading(true);
     try {
+      const officialUrl = await fetchQuranFoundationAudioUrl("verse", selectedAyah.surahNumber, selectedAyah.numberInSurah);
+      const audioUrl = officialUrl ?? quranAyahAudioUrl(selectedAyah.number);
+      audio.pause();
+      audio.src = audioUrl;
+      audio.load();
       await audio.play();
       setPlayingAyah(selectedAyah.number);
+      setPlayingSurah(null);
     } catch {
       setPlayingAyah(null);
       setAudioError(ar
-        ? "تعذّر تشغيل التلاوة. تحقق من اتصال الإنترنت وحاول مجددًا."
-        : "Could not play the recitation. Check your internet connection and try again.");
+        ? "تعذّر تشغيل تلاوة الآية. تحقق من اتصالك وحاول مجددًا."
+        : "Could not play this Ayah. Check your connection and try again.");
+    } finally {
+      setAudioLoading(false);
+    }
+  }
+
+  async function playCurrentSelectionOrSurah() {
+    if (selectedAyah) {
+      await playSelectedAyah();
+      return;
+    }
+    if (!audioRef.current) return;
+
+    const audio = audioRef.current;
+    if (playingSurah === state.quranSurah || playingAyah !== null) {
+      audio.pause();
+      audio.currentTime = 0;
+      setPlayingSurah(null);
+      return;
+    }
+
+    setAudioError("");
+    setAudioLoading(true);
+    try {
+      const officialUrl = await fetchQuranFoundationAudioUrl("chapter", state.quranSurah);
+      const audioUrl = officialUrl ?? await fetchMenhagSurahAudioUrl(state.quranSurah);
+      if (!audioUrl) throw new Error("No audio source is available for this Surah.");
+      audio.pause();
+      audio.src = audioUrl;
+      audio.load();
+      await audio.play();
+      setPlayingSurah(state.quranSurah);
+      setPlayingAyah(null);
+    } catch (reason) {
+      setPlayingSurah(null);
+      setAudioError(ar
+        ? "تعذّر تشغيل السورة كاملة. تحقق من اتصالك وحاول مجددًا."
+        : (reason instanceof Error ? reason.message : "Could not play this Surah."));
+    } finally {
+      setAudioLoading(false);
     }
   }
 
@@ -660,7 +719,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
       </button>
       <span className="ayah-action-divider" aria-hidden="true" />
       <button type="button" className="ayah-action-button" onClick={() => void playSelectedAyah()} title={ar ? "استماع إلى الآية" : "Play recitation"}>
-        <Icon name={playingAyah === selectedAyah.number ? "check" : "play"} size={16} />
+        <Icon name={playingAyah === selectedAyah.number ? "pause" : "play"} size={16} />
         <span>{playingAyah === selectedAyah.number ? "إيقاف" : "استماع"}</span>
       </button>
     </div>,
@@ -668,55 +727,97 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
   ) : null;
 
   return (
-    <div className={`page quran-page${showSaved ? " is-saved" : ""}${error ? " has-error" : ""}`}>
+    <div className={`page quran-page${showSaved ? " is-saved" : ""}${showRadio ? " is-radio" : ""}${error ? " has-error" : ""}`}>
+      <header className="quran-portal-header" dir="ltr">
+        <button
+          type="button"
+          className="quran-portal-brand"
+          onClick={() => onNavigate("home")}
+          aria-label={ar ? "العودة إلى أذكار" : "Back to Azkar"}
+          title={ar ? "العودة إلى أذكار" : "Back to Azkar"}
+        >
+          <span className="quran-portal-book" aria-hidden="true" />
+          <span className="quran-portal-wordmark" aria-hidden="true" />
+        </button>
+        <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="ltr">
+          <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
+            {ar ? "المحفوظات" : "Saved"}
+            <span className="quran-tab-count">{state.quranBookmarks.length}</span>
+          </button>
+          <button type="button" className={showRadio ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(false); setShowRadio(true); setFullscreen(false); }} aria-current={showRadio ? "page" : undefined}>
+            {ar ? "الاستماع" : "Listen"}
+          </button>
+          <button type="button" className={!showSaved && !showRadio ? "is-active" : ""} onClick={() => { setShowSaved(false); setShowRadio(false); }} aria-current={!showSaved && !showRadio ? "page" : undefined}>
+            {ar ? "المصحف" : "Mushaf"}
+          </button>
+        </nav>
+      </header>
+
       <audio
         ref={audioRef}
         preload="none"
-        onEnded={() => setPlayingAyah(null)}
+        onEnded={() => { setPlayingAyah(null); setPlayingSurah(null); }}
         onError={() => {
           setPlayingAyah(null);
+          setPlayingSurah(null);
           setAudioError(ar ? "تعذّر تحميل التلاوة الصوتية." : "The recitation audio could not be loaded.");
         }}
       />
 
-      <section className="card quran-bar">
-        <label className="field-inline">
-          <span className="eyebrow">{ar ? "اختيار السورة" : "Go to surah"}</span>
-          <select className="input" value={state.quranSurah} onChange={(event) => chooseSurah(Number(event.target.value))}>
-            {surahs.map((surah) => (
-              <option value={surah.number} key={surah.number}>
-                {String(surah.number).padStart(3, "0")} · {surah.name} · {surah.englishName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="quran-nav">
-          {previousButton}
-          <span className="page-indicator" dir="ltr">{pageLabel}</span>
-          {nextButton}
-        </div>
-        <div className="quran-tools">
-          {readingMark && (
-            <button type="button" className="btn btn-soft" onClick={returnToReadingMark}>
-              <Icon name="bookmark" size={17} />
-              {ar ? "العودة للعلامة" : "Go to mark"}
+      {!showSaved && !showRadio && (
+        <section className="quran-bar quran-toolbar-row" dir="ltr">
+          <div className="quran-toolbar-actions">
+            <button type="button" className="btn quran-fullscreen-control" onClick={() => void openFullscreen()} aria-label={ar ? "ملء الشاشة" : "Full screen"} title={ar ? "ملء الشاشة" : "Full screen"}>
+              <Icon name="fullscreen" size={17} />
             </button>
-          )}
-          <button
-            type="button"
-            className={`btn ${bookmarked ? "btn-soft" : "btn-outline"}`}
-            onClick={toggleBookmark}
-            aria-pressed={bookmarked}
-            disabled={pageData?.number !== page}
-          >
-            <Icon name={bookmarked ? "bookmark" : "bookmarkOutline"} size={17} />
-            {ar ? "حفظ الموضع" : "Save place"}
-          </button>
-          <button type="button" className={`btn ${showSaved ? "btn-soft" : "btn-ghost"}`} onClick={() => setShowSaved((value) => !value)} aria-pressed={showSaved}>
-            {ar ? "المحفوظات" : "Saved"} · {state.quranBookmarks.length}
-          </button>
-        </div>
-      </section>
+            <button
+              type="button"
+              className="btn quran-audio-main-button"
+              onClick={() => void playCurrentSelectionOrSurah()}
+              disabled={audioLoading}
+              title={selectedAyah ? (ar ? `تشغيل الآية ${selectedAyah.numberInSurah}` : `Play Ayah ${selectedAyah.numberInSurah}`) : (ar ? "تشغيل السورة كاملة" : "Play the whole Surah")}
+            >
+              <Icon name={audioLoading ? "clock" : (playingAyah !== null || playingSurah === state.quranSurah ? "pause" : "play")} size={17} />
+              <span>{audioLoading
+                ? (ar ? "جارٍ التحميل…" : "Loading…")
+                : (playingAyah !== null || playingSurah === state.quranSurah)
+                  ? (ar ? "إيقاف الصوت" : "Pause audio")
+                  : (ar ? "تشغيل الصوت" : "Play audio")}</span>
+            </button>
+            {readingMark && (
+              <button type="button" className="btn btn-soft" onClick={returnToReadingMark}>
+                <Icon name="bookmark" size={16} />
+                {ar ? "العودة للعلامة" : "Go to mark"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn ${bookmarked ? "btn-soft" : "btn-outline"}`}
+              onClick={toggleBookmark}
+              aria-pressed={bookmarked}
+              disabled={pageData?.number !== page}
+            >
+              <Icon name={bookmarked ? "bookmark" : "bookmarkOutline"} size={16} />
+              {ar ? "حفظ الموضع" : "Save place"}
+            </button>
+          </div>
+          <div className="quran-nav">
+            {nextButton}
+            <span className="page-indicator" dir="ltr">{pageLabel}</span>
+            {previousButton}
+          </div>
+          <label className="field-inline quran-surah-picker" dir="rtl">
+            <span className="eyebrow">{ar ? "اختيار السورة" : "Choose Surah"}</span>
+            <select className="input" value={state.quranSurah} onChange={(event) => chooseSurah(Number(event.target.value))}>
+              {surahs.map((surah) => (
+                <option value={surah.number} key={surah.number}>
+                  {String(surah.number).padStart(3, "0")} · {surah.name} · {surah.englishName}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      )}
 
       {error && (
         <div className="notice notice-error" role="alert">
@@ -731,8 +832,10 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         </div>
       )}
 
-      {showSaved ? (
-        <section className="card">
+      {showRadio ? (
+        <QuranRadioPage ar={ar} />
+      ) : showSaved ? (
+        <section className="card quran-saved-panel">
           <div className="card-head"><h2>{ar ? "مواضع القراءة المحفوظة" : "Saved reading positions"}</h2></div>
           {state.quranBookmarks.length === 0 ? (
             <p className="muted">{ar ? "لا توجد مواضع محفوظة بعد." : "No saved positions yet."}</p>
@@ -753,7 +856,7 @@ export function QuranPage({ state, text, onChange }: QuranPageProps) {
         </section>
       ) : (
         <section className="card reader">
-          {!fullscreen && renderSheet(true)}
+          {!fullscreen && renderSheet(false)}
         </section>
       )}
 

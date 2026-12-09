@@ -27,7 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420 https://api.alquran.cloud https://geocoding-api.open-meteo.com; img-src 'self' data: blob: https://raw.githubusercontent.com https://www.svgrepo.com https://cdn-icons-png.flaticon.com https://upload.wikimedia.org; style-src 'self' 'unsafe-inline'; media-src 'self' https://cdn.islamic.network; font-src 'self' data:"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420 https://api.alquran.cloud https://geocoding-api.open-meteo.com https:; img-src 'self' data: blob: https://raw.githubusercontent.com https://www.svgrepo.com https://cdn-icons-png.flaticon.com https://upload.wikimedia.org https://storage.andalusi.app; style-src 'self' 'unsafe-inline'; media-src 'self' https:; font-src 'self' data:"
     }
   },
   "bundle": {

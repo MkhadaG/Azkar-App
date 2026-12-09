@@ -251,7 +251,7 @@ function App() {
     <div className="app">
       <TitleBar language={language} timezone={timezone} />
       <UpdateNotice ar={ar} />
-      <div className="shell">
+      <div className={`shell${section === "quran" ? " shell-quran" : ""}`}>
         <aside className="sidebar">
           <button
             type="button"
