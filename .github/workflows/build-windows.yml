@@ -3,6 +3,8 @@ name: Build and release Windows app
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify the app build on pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          npm run build
+          node --check api/quran-audio.js
 
       # Never publish a version tag if the app's embedded version does not match it.
       - name: Verify release versions
