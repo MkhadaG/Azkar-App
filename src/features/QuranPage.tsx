@@ -350,7 +350,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     selectedRangeRef.current = range.cloneRange();
     selectedAyahElement.current = element;
     setSelectedAyah(selected);
-    setAudioError("");
     setShowSaved(false);
     onChange((current) => (
       current.quranSurah === selected.surahNumber &&
