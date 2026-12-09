@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchQuranRadioStation } from "./radio";
+import { fetchQuranRadioStation, startQuranRadio } from "./radio";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -52,5 +52,31 @@ describe("fetchQuranRadioStation", () => {
     await expect(fetchQuranRadioStation()).resolves.toMatchObject({
       url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
     });
+  });
+});
+
+
+describe("startQuranRadio", () => {
+  it("starts a station already loaded by the page without fetching again after the click", async () => {
+    class FakeAudio extends EventTarget {
+      preload = "none";
+      volume = 1;
+      src = "";
+      play = vi.fn().mockResolvedValue(undefined);
+      pause = vi.fn();
+      load = vi.fn();
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    const station = {
+      id: 19,
+      name: "إذاعة القرآن الكريم من القاهرة",
+      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
+    };
+
+    await expect(startQuranRadio(station)).resolves.toEqual(station);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
