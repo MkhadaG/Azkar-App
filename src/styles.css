@@ -2124,6 +2124,7 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-radio-hero {
   position: relative;
   isolation: isolate;
+  direction: ltr;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
   width: 100%;
