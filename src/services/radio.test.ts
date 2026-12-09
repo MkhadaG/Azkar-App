@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchQuranRadioStation } from "./radio";
+import { fetchQuranRadioStation, getQuranRadioPlaybackState, startQuranRadio } from "./radio";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -52,5 +52,42 @@ describe("fetchQuranRadioStation", () => {
     await expect(fetchQuranRadioStation()).resolves.toMatchObject({
       url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
     });
+  });
+});
+
+
+describe("startQuranRadio", () => {
+  it("starts a station already loaded by the page without fetching again after the click", async () => {
+    const playSpy = vi.fn().mockImplementation(() => {
+      expect(getQuranRadioPlaybackState().loading).toBe(true);
+      return Promise.resolve();
+    });
+    class FakeAudio extends EventTarget {
+      preload = "none";
+      volume = 1;
+      src = "";
+      play = playSpy;
+      pause() {
+        this.dispatchEvent(new Event("pause"));
+      }
+      load = vi.fn();
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    const station = {
+      id: 19,
+      name: "إذاعة القرآن الكريم من القاهرة",
+      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
+    };
+
+    const pendingPlayback = startQuranRadio(station);
+    // play() must run before startQuranRadio yields, and the playback request
+    // must not make another network request once the user presses Play.
+    expect(playSpy).toHaveBeenCalledOnce();
+    await expect(pendingPlayback).resolves.toEqual(station);
+    expect(getQuranRadioPlaybackState().playing).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

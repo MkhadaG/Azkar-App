@@ -54,7 +54,8 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
     }
 
     try {
-      const currentStation = await startQuranRadio();
+      if (!station) return;
+      const currentStation = await startQuranRadio(station);
       setStation(currentStation);
       setStationError("");
     } catch {
@@ -62,7 +63,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
     }
   }
 
-  const statusText = playback.loading
+  const statusText = playback.loading || stationLoading
     ? (ar ? "جارٍ الاتصال بالإذاعة…" : "Connecting to the radio…")
     : playback.playing
       ? (ar ? "يتم التشغيل في الخلفية" : "Playing in the background")
@@ -70,7 +71,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
 
   return (
     <section className="quran-radio-page" dir={ar ? "rtl" : "ltr"}>
-      <header className="quran-radio-topline">
+      <header className="quran-radio-topline" dir={ar ? "rtl" : "ltr"}>
         <button
           type="button"
           className="quran-radio-refresh"
@@ -106,7 +107,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
           </div>
         </div>
 
-        <div className="quran-radio-hero-content" dir="rtl">
+        <div className="quran-radio-hero-content" dir={ar ? "rtl" : "ltr"}>
           <div className="quran-radio-live-pill">
             <span className="quran-radio-live-dot" />
             {ar ? "بث حي" : "LIVE"}
@@ -158,7 +159,11 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
 
           {(stationError || playback.error) && (
             <p className="quran-radio-error" role="alert">
-              {ar ? "تعذّر تشغيل الإذاعة. تحقق من اتصالك وحاول مجددًا." : (playback.error || stationError)}
+              {ar
+                ? ((playback.error || stationError).toLowerCase().includes("notallowed")
+                  ? "يحتاج تشغيل الصوت إلى تفاعل مباشر. اضغط تشغيل مرة أخرى."
+                  : "تعذّر تشغيل بث إذاعة القرآن الكريم. تحقق من اتصالك وحاول مجددًا.")
+                : (playback.error || stationError)}
             </p>
           )}
         </div>

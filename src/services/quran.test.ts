@@ -8,6 +8,7 @@ afterEach(() => {
 describe("cleanQuranTextForDisplay", () => {
   it("removes the unwanted U+06DF mark while preserving other Quranic diacritics", () => {
     expect(cleanQuranTextForDisplay("ا۟لرَّحْمَٰن")).toBe("الرَّحْمَٰن");
+    expect(cleanQuranTextForDisplay("سُورَةُ ا۟لْفَاتِحَةِ")).toBe("سُورَةُ الْفَاتِحَةِ");
   });
 });
 
