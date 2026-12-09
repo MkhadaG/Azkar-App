@@ -2032,3 +2032,13 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   left: 34px;
   inset-inline-start: auto;
 }
+
+
+/* Audio controls remain visible but disabled until recording permissions are confirmed. */
+.quran-page .quran-audio-main-button:disabled,
+.quran-page .ayah-action-button.is-unavailable:disabled,
+.quran-radio-page .quran-radio-play.is-coming-soon:disabled {
+  opacity: .52;
+  cursor: not-allowed;
+  filter: saturate(.55);
+}
