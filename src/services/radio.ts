@@ -79,9 +79,8 @@ function normalizeArabic(value: string): string {
 /**
  * This deliberately calls only the Quran Radio endpoint from Islamic-APIs.
  * It selects the dedicated Quran broadcast and excludes Sunnah, ruqyah,
- * Eid and tafsir stations. Fresh data is fetched before every play because
- * some returned RadioJar stream URLs include short-lived authorization
- * query parameters.
+ * Eid and tafsir stations. Short-lived RadioJar URLs are normalized to the
+ * stable Cairo stream before the station is handed to the player.
  */
 export async function fetchQuranRadioStation(signal?: AbortSignal): Promise<QuranRadioStation> {
   let payload: unknown;
