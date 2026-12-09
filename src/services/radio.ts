@@ -41,13 +41,26 @@ export async function fetchRadioStatus(signal?: AbortSignal): Promise<RadioStatu
     ? root.data as Record<string, unknown>
     : root;
 
+  const rawTrack = typeof data.current_track === "object" && data.current_track !== null
+    ? data.current_track as Record<string, unknown>
+    : null;
+
+  const currentTrack: RadioTrack | null = rawTrack
+    ? {
+        title: typeof rawTrack.title === "string" ? rawTrack.title : undefined,
+        scholar: typeof rawTrack.scholar === "string" ? rawTrack.scholar : undefined,
+        duration: typeof rawTrack.duration === "number" ? rawTrack.duration : undefined,
+        elapsed_seconds: typeof rawTrack.elapsed_seconds === "number" ? rawTrack.elapsed_seconds : undefined,
+        progress_percentage: typeof rawTrack.progress_percentage === "number" ? rawTrack.progress_percentage : undefined,
+        audio_url: typeof rawTrack.audio_url === "string" ? rawTrack.audio_url : undefined,
+      }
+    : null;
+
   return {
     is_live: data.is_live === true,
     listeners_count: typeof data.listeners_count === "number" ? data.listeners_count : undefined,
     stream_url: typeof data.stream_url === "string" ? data.stream_url : null,
-    current_track: typeof data.current_track === "object" && data.current_track !== null
-      ? data.current_track as RadioTrack
-      : null,
+    current_track: currentTrack,
     server_time: typeof data.server_time === "string" ? data.server_time : undefined,
   };
 }
