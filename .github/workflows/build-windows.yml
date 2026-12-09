@@ -31,6 +31,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run unit tests on pull requests
+        if: github.event_name == 'pull_request'
+        run: npm test
+
       - name: Verify the app build on pull requests
         if: github.event_name == 'pull_request'
         run: npm run build
