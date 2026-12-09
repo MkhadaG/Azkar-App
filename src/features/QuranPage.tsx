@@ -740,11 +740,11 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           <span className="quran-portal-wordmark" aria-hidden="true" />
         </button>
         <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="ltr">
-          <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
+          <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
             {ar ? "المحفوظات" : "Saved"}
             <span className="quran-tab-count">{state.quranBookmarks.length}</span>
           </button>
-          <button type="button" className={showRadio ? "is-active" : ""} onClick={() => { setShowSaved(false); setShowRadio(true); setFullscreen(false); }} aria-current={showRadio ? "page" : undefined}>
+          <button type="button" className={showRadio ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(false); setShowRadio(true); setFullscreen(false); }} aria-current={showRadio ? "page" : undefined}>
             {ar ? "الاستماع" : "Listen"}
           </button>
           <button type="button" className={!showSaved && !showRadio ? "is-active" : ""} onClick={() => { setShowSaved(false); setShowRadio(false); }} aria-current={!showSaved && !showRadio ? "page" : undefined}>
