@@ -48,9 +48,13 @@ function getRadioAudio(): HTMLAudioElement {
       publishPlaybackState({ playing: true, loading: false, error: "" });
     });
     radioAudio.addEventListener("pause", () => {
+      // Changing streams pauses the previous source while the next one is loading.
+      // Do not let that internal pause event cancel the new playback attempt.
+      if (playbackState.loading) return;
       publishPlaybackState({ playing: false, loading: false });
     });
     radioAudio.addEventListener("ended", () => {
+      if (playbackState.loading) return;
       publishPlaybackState({ playing: false, loading: false });
     });
     radioAudio.addEventListener("error", () => {
@@ -163,7 +167,7 @@ export function subscribeQuranRadioPlayback(
   return () => playbackSubscribers.delete(subscriber);
 }
 
-export async function startQuranRadio(): Promise<QuranRadioStation> {
+export async function startQuranRadio(loadedStation?: QuranRadioStation): Promise<QuranRadioStation> {
   if (playbackState.loading) {
     throw new Error("The Quran radio is already starting.");
   }
@@ -172,13 +176,13 @@ export async function startQuranRadio(): Promise<QuranRadioStation> {
   publishPlaybackState({ loading: true, error: "" });
 
   try {
-    // Re-fetch the station immediately before playback so temporary stream
-    // authorization parameters are as fresh as the provider can supply.
-    const station = await fetchQuranRadioStation();
+    // The page fetches the station before enabling Play. Reuse that URL here so
+    // audio.play() runs directly inside the user click, without another network wait.
+    const station = loadedStation ?? await fetchQuranRadioStation();
     audio.pause();
     audio.src = station.url;
     audio.volume = playbackState.volume;
-    audio.load();
+    // Setting src is enough to start loading; an explicit load() is unnecessary here.
     await audio.play();
     publishPlaybackState({ playing: true, loading: false, error: "" });
     return station;
