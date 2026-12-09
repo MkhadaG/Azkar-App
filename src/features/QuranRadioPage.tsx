@@ -115,7 +115,10 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
           className="quran-radio-refresh"
           onClick={() => {
             setRefreshing(true);
-            void fetchRadioStatus().then(setStatus).catch((reason: unknown) => {
+            void fetchRadioStatus().then((next) => {
+              setStatus(next);
+              setError("");
+            }).catch((reason: unknown) => {
               setError(reason instanceof Error ? reason.message : "Radio status could not be refreshed.");
             }).finally(() => setRefreshing(false));
           }}
