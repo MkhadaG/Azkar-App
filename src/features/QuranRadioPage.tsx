@@ -129,7 +129,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
                 onChange={(event) => setQuranRadioVolume(Number(event.currentTarget.value))}
                 aria-label={ar ? "مستوى الصوت" : "Volume"}
               />
-              <span className="quran-radio-volume-icon" aria-hidden="true">◖</span>
+              <Icon name="volume" size={16} />
             </div>
             <span className="quran-radio-playing-label">
               <span className={playback.playing ? "quran-radio-equalizer is-playing" : "quran-radio-equalizer"} aria-hidden="true">
