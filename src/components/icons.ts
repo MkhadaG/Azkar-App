@@ -38,6 +38,7 @@ export const iconPaths = {
   pause: "M6 5h4v14H6zM14 5h4v14h-4z",
   headphones: "M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z",
   refresh: "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.93 9h-2.02A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+  volume: "M3 9v6h4l5 4V5L7 9H3zm12.5 3a3.5 3.5 0 0 0-2-3.16v6.32a3.5 3.5 0 0 0 2-3.16zm-2-7.9v2.06a6.5 6.5 0 0 1 0 11.68v2.06a8.5 8.5 0 0 0 0-15.8z",
 } as const;
 
 export type IconName = keyof typeof iconPaths;

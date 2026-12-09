@@ -2042,3 +2042,398 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   cursor: not-allowed;
   filter: saturate(.55);
 }
+
+
+/* KFGQPC Nastaleeq: bundled unchanged with its KFGQPC EULA. */
+@font-face {
+  font-family: "KFGQPC Nastaleeq";
+  src: url("./assets/kfgqpc-nastaleeq.otf") format("opentype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Quran text: slightly larger, with a darker ink color for comfortable reading. */
+.quran-page .mushaf-text-flow,
+.mushaf-overlay .mushaf-text-flow {
+  font-family: "KFGQPC Nastaleeq", "Azkar Quran", serif;
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 2.02;
+  color: #0d1220;
+  font-weight: 400;
+}
+.quran-page .quran-ayah-text,
+.mushaf-overlay .quran-ayah-text {
+  color: #0d1220;
+}
+
+/* Radio player: compact, landscape layout matching the supplied reference. */
+.quran-page.is-radio > .quran-radio-page {
+  display: grid;
+  grid-template-rows: 36px auto 20px;
+  align-content: start;
+  align-items: stretch;
+  gap: 10px;
+  width: min(100%, 1120px);
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0 auto;
+  padding: 9px 8px 12px;
+  overflow: hidden;
+}
+.quran-radio-topline {
+  display: flex;
+  direction: ltr;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.quran-radio-refresh {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid rgba(190, 211, 199, .17);
+  border-radius: 50%;
+  background: #12231b;
+  color: #bdd0c5;
+  box-shadow: none;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.quran-radio-refresh:hover:not(:disabled) {
+  background: #1a3025;
+  border-color: rgba(209, 184, 123, .55);
+}
+.quran-radio-refresh:disabled { opacity: .48; cursor: wait; }
+.quran-radio-broadcast-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #9eb4ad;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.quran-radio-broadcast-dot,
+.quran-radio-location-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: #d3b677;
+}
+.quran-radio-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
+  width: 100%;
+  height: clamp(270px, 40vh, 330px);
+  min-height: 270px;
+  max-height: 340px;
+  overflow: hidden;
+  border: 1px solid rgba(194, 169, 112, .27);
+  border-radius: 25px;
+  background: #09150f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+.quran-radio-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #0b1711;
+}
+.quran-radio-hero-art > img {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  width: 68%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+}
+.quran-radio-hero-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(7,17,12,0) 0%, rgba(7,17,12,.08) 32%, rgba(7,17,12,.54) 48%, rgba(8,20,14,.94) 67%, #09150f 100%),
+    linear-gradient(180deg, rgba(0,0,0,.15) 0%, transparent 36%, rgba(0,0,0,.3) 100%);
+}
+.quran-radio-photo-listen-pill {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 99px;
+  background: rgba(19,31,25,.76);
+  color: #d4c08e;
+  font-size: 11px;
+  backdrop-filter: blur(7px);
+}
+.quran-radio-photo-location {
+  position: absolute;
+  bottom: 26px;
+  left: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 99px;
+  background: rgba(17,26,21,.78);
+  color: rgba(245,242,231,.9);
+  font-size: 10px;
+  backdrop-filter: blur(8px);
+}
+.quran-radio-hero-content {
+  position: relative;
+  z-index: 2;
+  grid-column: 2;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 22px 28px 22px 18px;
+  color: #f3f5ef;
+  text-align: right;
+}
+.quran-radio-live-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 5px 12px;
+  border: 1px solid rgba(204, 176, 113, .38);
+  border-radius: 99px;
+  background: rgba(10,22,15,.55);
+  color: #d7be82;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.quran-radio-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d4b775;
+  box-shadow: 0 0 0 3px rgba(212,183,117,.08);
+}
+.quran-radio-hero-content h2 {
+  margin: 0;
+  color: #f3f5f0;
+  font-size: clamp(25px, 2.6vw, 32px);
+  line-height: 1.35;
+  font-weight: 750;
+}
+.quran-radio-subtitle {
+  margin-top: 3px;
+  color: #9eb8b0;
+  font-size: 13px;
+}
+.quran-radio-station-name {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #82988f;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quran-radio-controls {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 66px;
+  margin-top: 22px;
+  padding: 9px 12px 9px 14px;
+  border: 1px solid rgba(255,255,255,.085);
+  border-radius: 19px;
+  background: rgba(5,15,10,.72);
+  box-shadow: 0 6px 22px rgba(0,0,0,.13);
+}
+.quran-radio-volume-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 126px;
+  width: 126px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 99px;
+  background: rgba(255,255,255,.055);
+}
+.quran-radio-volume-slider {
+  width: 100%;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  accent-color: #ddc58c;
+  cursor: pointer;
+}
+.quran-radio-volume-icon {
+  color: #aab8b0;
+  font-family: sans-serif;
+  font-size: 18px;
+  line-height: 1;
+  transform: rotate(180deg);
+}
+.quran-radio-playing-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  color: #d2bd84;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.quran-radio-equalizer {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 15px;
+}
+.quran-radio-equalizer i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: #8c805c;
+}
+.quran-radio-equalizer i:nth-child(2) { height: 8px; }
+.quran-radio-equalizer i:nth-child(3) { height: 11px; }
+.quran-radio-equalizer.is-playing i { animation: quran-radio-wave .75s ease-in-out infinite alternate; }
+.quran-radio-equalizer.is-playing i:nth-child(2) { animation-delay: .14s; }
+.quran-radio-equalizer.is-playing i:nth-child(3) { animation-delay: .28s; }
+.quran-radio-equalizer.is-playing i:nth-child(4) { animation-delay: .4s; }
+@keyframes quran-radio-wave {
+  from { transform: scaleY(.4); }
+  to { transform: scaleY(1.7); }
+}
+.quran-radio-play {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid rgba(255,243,210,.62);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #edd39b, #c8a86c);
+  color: #142016;
+  box-shadow: 0 5px 15px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.35);
+  cursor: pointer;
+  transition: transform .16s ease, filter .16s ease;
+}
+.quran-radio-play:hover:not(:disabled) { transform: scale(1.055); filter: brightness(1.05); }
+.quran-radio-play:disabled { opacity: .55; cursor: not-allowed; }
+.quran-radio-spinner {
+  width: 19px;
+  height: 19px;
+  border: 2px solid rgba(20,32,22,.24);
+  border-top-color: #142016;
+  border-radius: 50%;
+  animation: quran-radio-spin .75s linear infinite;
+}
+@keyframes quran-radio-spin { to { transform: rotate(360deg); } }
+.quran-radio-status-pill {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 99px;
+  background: rgba(6,16,11,.58);
+  color: #9caea5;
+  font-size: 10px;
+}
+.quran-radio-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #53665b;
+}
+.quran-radio-status-dot.is-playing {
+  background: #57c78b;
+  box-shadow: 0 0 0 3px rgba(87,199,139,.10);
+}
+.quran-radio-error {
+  margin-top: 7px;
+  color: #e3a097;
+  font-size: 11px;
+}
+.quran-radio-note {
+  align-self: center;
+  justify-self: center;
+  color: #658177;
+  font-size: 10px;
+  text-align: center;
+}
+.quran-page.is-radio > .quran-radio-page {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.shell.shell-quran .quran-page.is-radio > .quran-radio-page {
+  height: auto;
+  overflow: hidden;
+}
+@media (max-width: 760px) {
+  .quran-radio-hero {
+    grid-template-columns: minmax(0, 1fr);
+    height: 320px;
+    min-height: 320px;
+  }
+  .quran-radio-hero-art > img { width: 100%; }
+  .quran-radio-hero-shade {
+    background: linear-gradient(180deg, rgba(7,17,12,.06) 0%, rgba(7,17,12,.18) 30%, rgba(8,20,14,.90) 62%, #09150f 100%);
+  }
+  .quran-radio-photo-listen-pill { top: 16px; left: 16px; }
+  .quran-radio-photo-location { bottom: auto; top: 16px; left: auto; right: 16px; }
+  .quran-radio-hero-content {
+    grid-column: 1;
+    align-self: end;
+    padding: 18px 18px 17px;
+  }
+  .quran-radio-live-pill { margin-bottom: 8px; }
+  .quran-radio-hero-content h2 { font-size: 25px; }
+  .quran-radio-station-name { display: none; }
+  .quran-radio-controls { margin-top: 14px; gap: 8px; min-height: 58px; padding: 7px; }
+  .quran-radio-volume-control { flex-basis: 100px; width: 100px; }
+  .quran-radio-play { flex-basis: 42px; width: 42px; height: 42px; }
+  .quran-radio-status-pill { margin-top: 7px; }
+}
+@media (max-width: 560px) {
+  .quran-page .mushaf-text-flow,
+  .mushaf-overlay .mushaf-text-flow {
+    font-size: clamp(25px, 5.6vw, 32px);
+    line-height: 2.08;
+  }
+  .quran-page.is-radio > .quran-radio-page {
+    grid-template-rows: 34px minmax(320px, 1fr) 20px;
+    padding-inline: 0;
+  }
+  .quran-radio-broadcast-label { font-size: 9px; }
+}
+
+
+/* Short windows may scroll only when the radio player physically cannot fit. */
+@media (max-height: 480px) {
+  .shell.shell-quran .quran-page.is-radio > .quran-radio-page {
+    overflow-y: auto;
+  }
+  .quran-page.is-radio .quran-radio-hero {
+    height: 230px;
+    min-height: 230px;
+  }
+}

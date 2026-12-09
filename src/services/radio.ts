@@ -1,67 +1,179 @@
-const BASE_URL = "https://radio.menhagmuslim.com/api/v1";
+const RADIO_API_URL = "https://data-rosy.vercel.app/radio.json";
+const QURAN_STATION_NAME = "القرآن الكريم";
 
-export interface RadioTrack {
-  title?: string;
-  scholar?: string;
-  duration?: number;
-  elapsed_seconds?: number;
-  progress_percentage?: number;
+export interface QuranRadioStation {
+  id: number;
+  name: string;
+  url: string;
 }
 
-export interface RadioStatus {
-  is_live: boolean;
-  listeners_count?: number;
-  current_track?: RadioTrack | null;
-  server_time?: string;
+export interface QuranRadioPlaybackState {
+  playing: boolean;
+  loading: boolean;
+  volume: number;
+  error: string;
 }
 
-export async function fetchRadioStatus(signal?: AbortSignal): Promise<RadioStatus> {
-  const response = await fetch(`${BASE_URL}/radio/status`, {
+const playbackState: QuranRadioPlaybackState = {
+  playing: false,
+  loading: false,
+  volume: 0.62,
+  error: "",
+};
+
+const playbackSubscribers = new Set<(state: QuranRadioPlaybackState) => void>();
+let radioAudio: HTMLAudioElement | null = null;
+
+function publishPlaybackState(update: Partial<QuranRadioPlaybackState>): void {
+  Object.assign(playbackState, update);
+  const snapshot = getQuranRadioPlaybackState();
+  for (const subscriber of playbackSubscribers) subscriber(snapshot);
+}
+
+function getRadioAudio(): HTMLAudioElement {
+  if (!radioAudio) {
+    radioAudio = new Audio();
+    radioAudio.preload = "none";
+    radioAudio.addEventListener("playing", () => {
+      publishPlaybackState({ playing: true, loading: false, error: "" });
+    });
+    radioAudio.addEventListener("pause", () => {
+      publishPlaybackState({ playing: false, loading: false });
+    });
+    radioAudio.addEventListener("ended", () => {
+      publishPlaybackState({ playing: false, loading: false });
+    });
+    radioAudio.addEventListener("error", () => {
+      publishPlaybackState({
+        playing: false,
+        loading: false,
+        error: "The Quran radio stream could not be played.",
+      });
+    });
+  }
+  return radioAudio;
+}
+
+function normalizeArabic(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/gu, "")
+    .replace(/[أإآٱ]/gu, "ا")
+    .replace(/[\s\u0640]/gu, "");
+}
+
+/**
+ * This deliberately calls only the Quran Radio endpoint from Islamic-APIs.
+ * It selects the dedicated Quran broadcast and excludes Sunnah, ruqyah,
+ * Eid and tafsir stations. Fresh data is fetched before every play because
+ * some returned RadioJar stream URLs include short-lived authorization
+ * query parameters.
+ */
+export async function fetchQuranRadioStation(signal?: AbortSignal): Promise<QuranRadioStation> {
+  const response = await fetch(RADIO_API_URL, {
     headers: { Accept: "application/json" },
     signal,
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`Radio service returned HTTP ${response.status}.`);
+  if (!response.ok) {
+    throw new Error(`The Quran Radio list returned HTTP ${response.status}.`);
+  }
 
   const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null) {
-    throw new Error("Radio service returned an invalid response.");
+    throw new Error("The Quran Radio service returned an invalid response.");
   }
 
   const root = payload as Record<string, unknown>;
-  const data = typeof root.data === "object" && root.data !== null
-    ? root.data as Record<string, unknown>
-    : root;
+  const records = Array.isArray(root.radios)
+    ? root.radios
+    : Array.isArray(payload)
+      ? payload
+      : [];
 
-  const rawTrack = typeof data.current_track === "object" && data.current_track !== null
-    ? data.current_track as Record<string, unknown>
-    : null;
+  const quranName = normalizeArabic(QURAN_STATION_NAME);
+  const station = records.find((item) => {
+    if (typeof item !== "object" || item === null) return false;
+    const record = item as Record<string, unknown>;
+    if (typeof record.name !== "string") return false;
+    const name = normalizeArabic(record.name);
+    return name.includes(quranName) && !name.includes(normalizeArabic("السنة"));
+  });
 
-  const currentTrack: RadioTrack | null = rawTrack
-    ? {
-        title: typeof rawTrack.title === "string" ? rawTrack.title : undefined,
-        scholar: typeof rawTrack.scholar === "string" ? rawTrack.scholar : undefined,
-        duration: typeof rawTrack.duration === "number" ? rawTrack.duration : undefined,
-        elapsed_seconds: typeof rawTrack.elapsed_seconds === "number" ? rawTrack.elapsed_seconds : undefined,
-        progress_percentage: typeof rawTrack.progress_percentage === "number" ? rawTrack.progress_percentage : undefined,
-      }
-    : null;
+  if (typeof station !== "object" || station === null) {
+    throw new Error("The dedicated Quran radio station was not found in the radio list.");
+  }
 
-  return {
-    is_live: data.is_live === true,
-    listeners_count: typeof data.listeners_count === "number" ? data.listeners_count : undefined,
-    current_track: currentTrack,
-    server_time: typeof data.server_time === "string" ? data.server_time : undefined,
-  };
+  const record = station as Record<string, unknown>;
+  const id = typeof record.id === "number" ? record.id : Number(record.id);
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  const streamUrl = typeof record.url === "string"
+    ? record.url
+    : typeof record.radio_url === "string"
+      ? record.radio_url
+      : "";
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(streamUrl);
+  } catch {
+    throw new Error("The Quran radio station did not provide a valid stream URL.");
+  }
+
+  if (!Number.isInteger(id) || !name || parsedUrl.protocol !== "https:") {
+    throw new Error("The Quran radio station information is incomplete or unsafe.");
+  }
+
+  return { id, name, url: parsedUrl.toString() };
 }
 
-export function formatRadioTime(seconds: number | undefined): string {
-  if (!Number.isFinite(seconds) || seconds === undefined || seconds < 0) return "--:--";
-  const total = Math.floor(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remainder = total % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
-    : `${minutes}:${String(remainder).padStart(2, "0")}`;
+export function getQuranRadioPlaybackState(): QuranRadioPlaybackState {
+  return { ...playbackState };
+}
+
+export function subscribeQuranRadioPlayback(
+  subscriber: (state: QuranRadioPlaybackState) => void,
+): () => void {
+  playbackSubscribers.add(subscriber);
+  return () => playbackSubscribers.delete(subscriber);
+}
+
+export async function startQuranRadio(): Promise<QuranRadioStation> {
+  if (playbackState.loading) {
+    throw new Error("The Quran radio is already starting.");
+  }
+
+  const audio = getRadioAudio();
+  publishPlaybackState({ loading: true, error: "" });
+
+  try {
+    // Re-fetch the station immediately before playback so temporary stream
+    // authorization parameters are as fresh as the provider can supply.
+    const station = await fetchQuranRadioStation();
+    audio.pause();
+    audio.src = station.url;
+    audio.volume = playbackState.volume;
+    audio.load();
+    await audio.play();
+    publishPlaybackState({ playing: true, loading: false, error: "" });
+    return station;
+  } catch (reason) {
+    publishPlaybackState({
+      playing: false,
+      loading: false,
+      error: reason instanceof Error ? reason.message : "The Quran radio could not be started.",
+    });
+    throw reason;
+  }
+}
+
+export function pauseQuranRadio(): void {
+  radioAudio?.pause();
+  publishPlaybackState({ playing: false, loading: false });
+}
+
+export function setQuranRadioVolume(volume: number): void {
+  const next = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0));
+  if (radioAudio) radioAudio.volume = next;
+  publishPlaybackState({ volume: next });
 }

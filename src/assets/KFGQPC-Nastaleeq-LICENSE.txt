@@ -1,0 +1,24 @@
+KFGQPC NASTALEEQ REGULAR — ELECTRONIC END-USER LICENSE AGREEMENT
+
+Copyright (c) 2010 by King Fahd Glorious Quran Printing Complex (KFGQPC),
+AlMadinah AlMunawarrah, Kingdom of Saudi Arabia. All Rights Reserved.
+
+KFGQPC retains full title and ownership of this Typeface both as artwork and
+font software. This Agreement does not grant you any intellectual property
+rights in the Font.
+
+Permission is granted, free of cost, to any person obtaining a copy of this
+Font accompanying this license, the rights to Use, Copy, and Distribute,
+subject to the following conditions:
+
+1. The Font Software cannot be Sold, Modified, Altered, Translated, Reverse
+   Engineered, Decompiled, Disassembled, Reproduced, or subjected to attempts
+   to discover its source code.
+2. The Font Software is provided "AS IS", and KFGQPC makes no warranties as
+   to its use or performance, or fitness for a particular purpose.
+
+The font file is included unchanged. Sourced from:
+https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/fonts/hafs-nastaleeq-ver10-org.otf
+
+The font's own KFGQPC license governs the font file and takes precedence over
+the repository's software license.

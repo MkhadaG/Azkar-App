@@ -1,156 +1,173 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
-import { fetchRadioStatus, formatRadioTime, type RadioStatus } from "../services/radio";
+import {
+  fetchQuranRadioStation,
+  getQuranRadioPlaybackState,
+  pauseQuranRadio,
+  setQuranRadioVolume,
+  startQuranRadio,
+  subscribeQuranRadioPlayback,
+  type QuranRadioPlaybackState,
+  type QuranRadioStation,
+} from "../services/radio";
 
 interface QuranRadioPageProps {
   ar: boolean;
 }
 
-const KAABA_IMAGE = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5a/Holy_Kaaba.jpg/1280px-Holy_Kaaba.jpg";
+const KAABA_IMAGE = "https://png.pngtree.com/thumb_back/fh260/background/20240204/pngtree-a-large-crowd-gathers-around-the-kaaba-in-meccas-grand-mosque-image_15595792.png";
 
 export function QuranRadioPage({ ar }: QuranRadioPageProps) {
-  const [status, setStatus] = useState<RadioStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [station, setStation] = useState<QuranRadioStation | null>(null);
+  const [stationLoading, setStationLoading] = useState(true);
+  const [stationError, setStationError] = useState("");
+  const [playback, setPlayback] = useState<QuranRadioPlaybackState>(getQuranRadioPlaybackState);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+
+  async function refreshStation() {
+    setRefreshing(true);
+    try {
+      const currentStation = await fetchQuranRadioStation();
+      setStation(currentStation);
+      setStationError("");
+    } catch (reason) {
+      setStationError(reason instanceof Error
+        ? reason.message
+        : (ar ? "تعذّر الاتصال بإذاعة القرآن الكريم." : "Could not connect to Quran Radio."));
+    } finally {
+      setStationLoading(false);
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
+    const unsubscribe = subscribeQuranRadioPlayback(setPlayback);
+    void refreshStation();
+    return unsubscribe;
+  }, []);
 
-    const refresh = async (initial: boolean) => {
-      if (initial) setLoading(true);
-      else setRefreshing(true);
-      try {
-        const next = await fetchRadioStatus(controller.signal);
-        if (!active) return;
-        setStatus(next);
-        setError("");
-      } catch (reason) {
-        if (!active || (reason instanceof Error && reason.name === "AbortError")) return;
-        setError(reason instanceof Error
-          ? reason.message
-          : (ar ? "تعذّر الاتصال بإذاعة القرآن الكريم." : "Could not connect to Quran Radio."));
-      } finally {
-        if (active) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    };
+  async function togglePlayback() {
+    if (playback.loading) return;
+    if (playback.playing) {
+      pauseQuranRadio();
+      return;
+    }
 
-    void refresh(true);
-    const timer = window.setInterval(() => void refresh(false), 30_000);
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [ar]);
+    try {
+      const currentStation = await startQuranRadio();
+      setStation(currentStation);
+      setStationError("");
+    } catch {
+      // The audio service publishes its detailed error to the shared state.
+    }
+  }
 
-  const track = status?.current_track;
-  const progress = typeof track?.progress_percentage === "number"
-    ? Math.max(0, Math.min(100, track.progress_percentage))
-    : track?.duration && track.elapsed_seconds
-      ? Math.max(0, Math.min(100, (track.elapsed_seconds / track.duration) * 100))
-      : 0;
+  const statusText = playback.loading
+    ? (ar ? "جارٍ الاتصال بالإذاعة…" : "Connecting to the radio…")
+    : playback.playing
+      ? (ar ? "يتم التشغيل في الخلفية" : "Playing in the background")
+      : (ar ? "البث جاهز للتشغيل" : "Ready to play");
 
   return (
     <section className="quran-radio-page" dir={ar ? "rtl" : "ltr"}>
-      <header className="quran-radio-heading">
-        <div>
-          <span className="quran-radio-eyebrow">{ar ? "بث مباشر على مدار الساعة" : "LIVE QURAN BROADCAST"}</span>
-          <h2>{ar ? "إذاعة القرآن الكريم" : "Quran Radio"}</h2>
-          <p>{ar ? "استمع إلى تلاوات القرآن الكريم مباشرةً" : "Listen to Quran recitations live"}</p>
-        </div>
+      <header className="quran-radio-topline">
         <button
           type="button"
           className="quran-radio-refresh"
-          onClick={() => {
-            setRefreshing(true);
-            void fetchRadioStatus().then((next) => {
-              setStatus(next);
-              setError("");
-            }).catch((reason: unknown) => {
-              setError(reason instanceof Error ? reason.message : "Radio status could not be refreshed.");
-            }).finally(() => setRefreshing(false));
-          }}
-          disabled={refreshing || loading}
-          aria-label={ar ? "تحديث حالة الإذاعة" : "Refresh radio status"}
+          onClick={() => void refreshStation()}
+          disabled={refreshing || stationLoading}
+          aria-label={ar ? "تحديث بيانات الإذاعة" : "Refresh radio station"}
           title={ar ? "تحديث" : "Refresh"}
         >
           <Icon name="refresh" size={17} />
         </button>
+        <div className="quran-radio-broadcast-label">
+          <span className="quran-radio-broadcast-dot" />
+          {ar ? "البث الإذاعي المباشر • مكة المكرمة" : "LIVE QURAN BROADCAST • MAKKAH"}
+        </div>
       </header>
 
-      <div className="quran-radio-player">
-        <div className="quran-radio-photo-frame">
+      <section className="quran-radio-hero" aria-label={ar ? "مشغل إذاعة القرآن الكريم" : "Quran Radio player"}>
+        <div className="quran-radio-hero-art">
           <img
             src={KAABA_IMAGE}
             alt={ar ? "الكعبة المشرفة في المسجد الحرام" : "The Holy Kaaba at Masjid al-Haram"}
-            loading="lazy"
+            loading="eager"
             decoding="async"
           />
-          <div className="quran-radio-photo-shade" />
-          <div className="quran-radio-live-pill">
-            <span className={status?.is_live ? "quran-radio-live-dot is-live" : "quran-radio-live-dot"} />
-            {status?.is_live ? (ar ? "على الهواء" : "ON AIR") : (ar ? "إذاعة القرآن الكريم" : "QURAN RADIO")}
+          <div className="quran-radio-hero-shade" />
+          <div className="quran-radio-photo-listen-pill">
+            <Icon name="headphones" size={14} />
+            <span>{ar ? "مستمع" : "LISTENING"}</span>
           </div>
-          <button
-            type="button"
-            className="quran-radio-play is-coming-soon"
-            disabled
-            aria-label={ar ? "سيُتاح تشغيل الإذاعة لاحقًا" : "Radio playback coming soon"}
-            title={ar ? "سيُتاح التشغيل بعد تأكيد حقوق البث" : "Playback will be enabled after broadcast permissions are confirmed"}
-          >
-            <Icon name="play" size={28} />
-          </button>
-          <div className="quran-radio-photo-caption">
-            <span>{ar ? "الكعبة المشرفة" : "The Holy Kaaba"}</span>
-            <small>{ar ? "مكة المكرمة" : "Makkah Al-Mukarramah"}</small>
+          <div className="quran-radio-photo-location">
+            <span>{ar ? "الكعبة المشرفة — مكة المكرمة" : "The Holy Kaaba — Makkah"}</span>
+            <span className="quran-radio-location-dot" />
           </div>
         </div>
 
-        <div className="quran-radio-information">
-          <div className="quran-radio-track-label">
-            <span>{ar ? "يُبث الآن" : "NOW PLAYING"}</span>
-            <span className="quran-radio-listeners">
-              <Icon name="headphones" size={15} />
-              {typeof status?.listeners_count === "number"
-                ? new Intl.NumberFormat(ar ? "ar" : "en").format(status.listeners_count)
-                : "—"}
-              <small>{ar ? "مستمع" : "listeners"}</small>
+        <div className="quran-radio-hero-content" dir="rtl">
+          <div className="quran-radio-live-pill">
+            <span className="quran-radio-live-dot" />
+            {ar ? "بث حي" : "LIVE"}
+          </div>
+          <h2>{ar ? "إذاعة القرآن الكريم" : "Quran Radio"}</h2>
+          <p className="quran-radio-subtitle">{ar ? "تلاوات قرآنية متواصلة" : "Continuous Quran recitation"}</p>
+          <p className="quran-radio-station-name">
+            {station?.name || (ar ? "إذاعة القرآن الكريم" : "Quran Radio")}
+          </p>
+
+          <div className="quran-radio-controls" dir="ltr">
+            <div className="quran-radio-volume-control">
+              <input
+                type="range"
+                className="quran-radio-volume-slider"
+                min="0"
+                max="1"
+                step="0.01"
+                value={playback.volume}
+                onChange={(event) => setQuranRadioVolume(Number(event.currentTarget.value))}
+                aria-label={ar ? "مستوى الصوت" : "Volume"}
+              />
+              <Icon name="volume" size={16} />
+            </div>
+            <span className="quran-radio-playing-label">
+              <span className={playback.playing ? "quran-radio-equalizer is-playing" : "quran-radio-equalizer"} aria-hidden="true">
+                <i /><i /><i /><i />
+              </span>
+              {ar ? "بث مباشر" : "LIVE STREAM"}
             </span>
+            <button
+              type="button"
+              className="quran-radio-play"
+              onClick={() => void togglePlayback()}
+              disabled={stationLoading || !station || playback.loading}
+              aria-label={playback.playing ? (ar ? "إيقاف الإذاعة" : "Pause radio") : (ar ? "تشغيل الإذاعة" : "Play radio")}
+              title={playback.playing ? (ar ? "إيقاف" : "Pause") : (ar ? "تشغيل" : "Play")}
+            >
+              {playback.loading
+                ? <span className="quran-radio-spinner" aria-hidden="true" />
+                : <Icon name={playback.playing ? "pause" : "play"} size={25} />}
+            </button>
           </div>
-          <h3>{track?.title || (ar ? "إذاعة القرآن الكريم" : "Quran Radio")}</h3>
-          <p className="quran-radio-reciter">{track?.scholar || (ar ? "تلاوات قرآنية متواصلة" : "Continuous Quran recitation")}</p>
 
-          <div className="quran-radio-progress" aria-label={ar ? "تقدم المقطع الحالي" : "Current track progress"}>
-            <span style={{ width: `${progress}%` }} />
-          </div>
-          <div className="quran-radio-time-row" dir="ltr">
-            <span>{formatRadioTime(track?.elapsed_seconds)}</span>
-            <span>{formatRadioTime(track?.duration)}</span>
+          <div className="quran-radio-status-pill">
+            <span className={playback.playing ? "quran-radio-status-dot is-playing" : "quran-radio-status-dot"} />
+            {statusText}
           </div>
 
-          <div className="quran-radio-status-line">
-            <span className={status?.is_live ? "quran-radio-state-dot is-playing" : "quran-radio-state-dot"} />
-            {loading
-              ? (ar ? "جارٍ تحديث بيانات الإذاعة…" : "Refreshing radio information…")
-              : status?.is_live
-                ? (ar ? "البث المباشر متاح" : "Live broadcast available")
-                : (ar ? "لا توجد بيانات بث حاليًا" : "No broadcast information currently available")}
-            {refreshing && <small>{ar ? "تحديث…" : "Updating…"}</small>}
-          </div>
-          {error && (
-            <p className="quran-radio-error" role="alert">{error}</p>
+          {(stationError || playback.error) && (
+            <p className="quran-radio-error" role="alert">
+              {ar ? "تعذّر تشغيل الإذاعة. تحقق من اتصالك وحاول مجددًا." : (playback.error || stationError)}
+            </p>
           )}
         </div>
-      </div>
+      </section>
+
       <p className="quran-radio-note">
         {ar
-          ? "يتم تحديث معلومات الإذاعة تلقائيًا كل 30 ثانية. سيتم تفعيل التشغيل بعد تأكيد حقوق استخدام البث."
-          : "Radio information refreshes every 30 seconds. Playback will be enabled after broadcast permissions are confirmed."}
+          ? "يستمر البث عند إخفاء نافذة أذكار. استخدم زر الإيقاف لإنهاء الاستماع."
+          : "Radio continues playing when the Azkar window is hidden. Use Pause to stop it."}
       </p>
     </section>
   );
