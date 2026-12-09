@@ -150,7 +150,7 @@ export default async function handler(req, res) {
   try {
     const path = kind === "chapter"
       ? `/chapter_recitations/${encodeURIComponent(resourceId)}/${surah}`
-      : `/quran/recitations/${encodeURIComponent(resourceId)}?verse_key=${surah}%3A${ayah}`;
+      : `/recitations/${encodeURIComponent(resourceId)}/by_ayah/${encodeURIComponent(`${surah}:${ayah}`)}`;
 
     const payload = await requestContentApi(path);
     const audioUrl = findAudioUrl(payload, kind);
