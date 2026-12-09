@@ -36,7 +36,7 @@ function selectedAyahFromVerse(ayah: QuranPageVerse): SelectedAyah {
     number: ayah.number,
     numberInSurah: ayah.numberInSurah,
     surahNumber: ayah.surah.number,
-    surahName: ayah.surah.name,
+    surahName: cleanQuranTextForDisplay(ayah.surah.name),
     text: ayahDisplayText(ayah.text, ayah.surah.number, ayah.numberInSurah),
     page: ayah.page,
   };
@@ -720,7 +720,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
             <select className="input" value={state.quranSurah} onChange={(event) => chooseSurah(Number(event.target.value))}>
               {surahs.map((surah) => (
                 <option value={surah.number} key={surah.number}>
-                  {String(surah.number).padStart(3, "0")} · {surah.name} · {surah.englishName}
+                  {String(surah.number).padStart(3, "0")} · {cleanQuranTextForDisplay(surah.name)} · {surah.englishName}
                 </option>
               ))}
             </select>
@@ -748,7 +748,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
                 const surah = surahs.find((item) => item.number === surahNumber);
                 return (
                   <button type="button" className="list-row list-button" key={key} onClick={() => chooseSurah(surahNumber, ayahNumber)}>
-                    <span className="list-title">{ar ? surah?.name : surah?.englishName} · {surahNumber}:{ayahNumber}</span>
+                    <span className="list-title">{ar ? cleanQuranTextForDisplay(surah?.name ?? "") : surah?.englishName} · {surahNumber}:{ayahNumber}</span>
                     <Icon name="arrow" flip size={16} />
                   </button>
                 );
