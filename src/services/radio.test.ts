@@ -58,16 +58,15 @@ describe("fetchQuranRadioStation", () => {
 
 describe("startQuranRadio", () => {
   it("starts a station already loaded by the page without fetching again after the click", async () => {
-    let audioInstance: FakeAudio | null = null;
+    const playSpy = vi.fn().mockImplementation(() => {
+      expect(getQuranRadioPlaybackState().loading).toBe(true);
+      return Promise.resolve();
+    });
     class FakeAudio extends EventTarget {
       preload = "none";
       volume = 1;
       src = "";
-      play = vi.fn().mockResolvedValue(undefined);
-      constructor() {
-        super();
-        audioInstance = this;
-      }
+      play = playSpy;
       pause() {
         this.dispatchEvent(new Event("pause"));
       }
@@ -84,10 +83,9 @@ describe("startQuranRadio", () => {
     };
 
     const pendingPlayback = startQuranRadio(station);
-    // play() must run before this call yields, and the pause event caused by
-    // replacing a stream must not clear the in-progress loading state.
-    expect(audioInstance?.play).toHaveBeenCalledOnce();
-    expect(getQuranRadioPlaybackState().loading).toBe(true);
+    // play() must run before startQuranRadio yields, and the playback request
+    // must not make another network request once the user presses Play.
+    expect(playSpy).toHaveBeenCalledOnce();
     await expect(pendingPlayback).resolves.toEqual(station);
     expect(getQuranRadioPlaybackState().playing).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
