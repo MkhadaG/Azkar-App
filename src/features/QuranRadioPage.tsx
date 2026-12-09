@@ -6,7 +6,7 @@ interface QuranRadioPageProps {
   ar: boolean;
 }
 
-const KAABA_IMAGE = "https://upload.wikimedia.org/wikipedia/commons/5/5a/Holy_Kaaba.jpg";
+const KAABA_IMAGE = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5a/Holy_Kaaba.jpg/1280px-Holy_Kaaba.jpg";
 
 export function QuranRadioPage({ ar }: QuranRadioPageProps) {
   const [status, setStatus] = useState<RadioStatus | null>(null);
@@ -132,7 +132,12 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
 
       <div className="quran-radio-player">
         <div className="quran-radio-photo-frame">
-          <img src={KAABA_IMAGE} alt={ar ? "الكعبة المشرفة في المسجد الحرام" : "The Holy Kaaba at Masjid al-Haram"} />
+          <img
+            src={KAABA_IMAGE}
+            alt={ar ? "الكعبة المشرفة في المسجد الحرام" : "The Holy Kaaba at Masjid al-Haram"}
+            loading="lazy"
+            decoding="async"
+          />
           <div className="quran-radio-photo-shade" />
           <div className="quran-radio-live-pill">
             <span className={status?.is_live ? "quran-radio-live-dot is-live" : "quran-radio-live-dot"} />
