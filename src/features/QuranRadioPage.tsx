@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { fetchRadioStatus, formatRadioTime, type RadioStatus } from "../services/radio";
 
@@ -12,10 +12,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
   const [status, setStatus] = useState<RadioStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState("");
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const streamSourceRef = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -48,62 +45,18 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
       active = false;
       controller.abort();
       window.clearInterval(timer);
-      audioRef.current?.pause();
     };
   }, [ar]);
 
   const track = status?.current_track;
-  const source = status?.stream_url || track?.audio_url || "";
   const progress = typeof track?.progress_percentage === "number"
     ? Math.max(0, Math.min(100, track.progress_percentage))
     : track?.duration && track.elapsed_seconds
       ? Math.max(0, Math.min(100, (track.elapsed_seconds / track.duration) * 100))
       : 0;
 
-  async function togglePlayback() {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    if (playing) {
-      audio.pause();
-      setPlaying(false);
-      return;
-    }
-    if (!source) {
-      setError(ar ? "البث غير متاح حاليًا. حاول التحديث بعد قليل." : "The stream is not available right now. Try refreshing shortly.");
-      return;
-    }
-
-    setError("");
-    if (streamSourceRef.current !== source) {
-      audio.pause();
-      audio.src = source;
-      audio.load();
-      streamSourceRef.current = source;
-    }
-
-    try {
-      await audio.play();
-      setPlaying(true);
-    } catch {
-      setPlaying(false);
-      setError(ar ? "تعذّر تشغيل البث. حاول مرة أخرى." : "Could not start the radio stream. Please try again.");
-    }
-  }
-
   return (
     <section className="quran-radio-page" dir={ar ? "rtl" : "ltr"}>
-      <audio
-        ref={audioRef}
-        preload="none"
-        onPlaying={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onError={() => {
-          setPlaying(false);
-          setError(ar ? "انقطع الاتصال بالبث الصوتي." : "The audio stream was interrupted.");
-        }}
-      />
-
       <header className="quran-radio-heading">
         <div>
           <span className="quran-radio-eyebrow">{ar ? "بث مباشر على مدار الساعة" : "LIVE QURAN BROADCAST"}</span>
@@ -145,14 +98,12 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
           </div>
           <button
             type="button"
-            className="quran-radio-play"
-            onClick={() => void togglePlayback()}
-            disabled={loading || !source}
-            aria-label={playing ? (ar ? "إيقاف الإذاعة" : "Pause radio") : (ar ? "تشغيل الإذاعة" : "Play radio")}
+            className="quran-radio-play is-coming-soon"
+            disabled
+            aria-label={ar ? "سيُتاح تشغيل الإذاعة لاحقًا" : "Radio playback coming soon"}
+            title={ar ? "سيُتاح التشغيل بعد تأكيد حقوق البث" : "Playback will be enabled after broadcast permissions are confirmed"}
           >
-            {playing
-              ? <span className="quran-radio-pause-glyph" aria-hidden="true">Ⅱ</span>
-              : <Icon name="play" size={28} />}
+            <Icon name="play" size={28} />
           </button>
           <div className="quran-radio-photo-caption">
             <span>{ar ? "الكعبة المشرفة" : "The Holy Kaaba"}</span>
@@ -183,14 +134,12 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
           </div>
 
           <div className="quran-radio-status-line">
-            <span className={playing ? "quran-radio-state-dot is-playing" : "quran-radio-state-dot"} />
+            <span className={status?.is_live ? "quran-radio-state-dot is-playing" : "quran-radio-state-dot"} />
             {loading
-              ? (ar ? "جارٍ الاتصال بالإذاعة…" : "Connecting to the radio…")
-              : playing
-                ? (ar ? "يتم التشغيل الآن" : "Playing now")
-                : status?.is_live
-                  ? (ar ? "البث المباشر متاح" : "Live stream available")
-                  : (ar ? "في انتظار البث" : "Waiting for the broadcast")}
+              ? (ar ? "جارٍ تحديث بيانات الإذاعة…" : "Refreshing radio information…")
+              : status?.is_live
+                ? (ar ? "البث المباشر متاح" : "Live broadcast available")
+                : (ar ? "لا توجد بيانات بث حاليًا" : "No broadcast information currently available")}
             {refreshing && <small>{ar ? "تحديث…" : "Updating…"}</small>}
           </div>
           {error && (
@@ -199,7 +148,9 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
         </div>
       </div>
       <p className="quran-radio-note">
-        {ar ? "يتم تحديث معلومات البث تلقائيًا كل 30 ثانية." : "Broadcast information refreshes automatically every 30 seconds."}
+        {ar
+          ? "يتم تحديث معلومات الإذاعة تلقائيًا كل 30 ثانية. سيتم تفعيل التشغيل بعد تأكيد حقوق استخدام البث."
+          : "Radio information refreshes every 30 seconds. Playback will be enabled after broadcast permissions are confirmed."}
       </p>
     </section>
   );

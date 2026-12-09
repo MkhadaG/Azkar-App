@@ -5,11 +5,9 @@ import type { AppState, NavSection } from "../app/model";
 import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
 import { QuranRadioPage } from "./QuranRadioPage";
-import { fetchQuranFoundationAudioUrl } from "../services/quranAudio";
-import { fetchMenhagSurahAudioUrl } from "../services/radio";
 import {
   adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
-  fetchSurahList, quranAyahAudioUrl, type QuranPage as QuranPageData,
+  fetchSurahList, type QuranPage as QuranPageData,
   type QuranPageVerse, type SurahInfo,
 } from "../services/quran";
 
@@ -137,16 +135,11 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const [tafsirLoading, setTafsirLoading] = useState(false);
   const [tafsirText, setTafsirText] = useState("");
   const [tafsirError, setTafsirError] = useState("");
-  const [audioError, setAudioError] = useState("");
-  const [playingAyah, setPlayingAyah] = useState<number | null>(null);
-  const [playingSurah, setPlayingSurah] = useState<number | null>(null);
-  const [audioLoading, setAudioLoading] = useState(false);
   const [pendingScrollKey, setPendingScrollKey] = useState<string | null>(null);
 
   const selectedAyahElement = useRef<HTMLSpanElement | null>(null);
   const selectedRangeRef = useRef<Range | null>(null);
   const ayahElements = useRef(new Map<string, HTMLSpanElement>());
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
@@ -203,13 +196,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     setPopoverPosition(null);
     setTafsirOpen(false);
   }, [page]);
-
-  useEffect(() => {
-    if (!showRadio) return;
-    audioRef.current?.pause();
-    setPlayingAyah(null);
-    setPlayingSurah(null);
-  }, [showRadio]);
 
   useEffect(() => {
     if (!pageData || pageData.number !== state.quranPage || pageData.ayahs.length === 0) return;
@@ -364,7 +350,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     selectedRangeRef.current = range.cloneRange();
     selectedAyahElement.current = element;
     setSelectedAyah(selected);
-    setAudioError("");
     setShowSaved(false);
     onChange((current) => (
       current.quranSurah === selected.surahNumber &&
@@ -449,74 +434,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
       setTafsirError(reason instanceof Error ? reason.message : "تعذّر تحميل التفسير.");
     } finally {
       setTafsirLoading(false);
-    }
-  }
-
-  async function playSelectedAyah() {
-    if (!selectedAyah || !audioRef.current) return;
-    const audio = audioRef.current;
-    if (playingAyah === selectedAyah.number) {
-      audio.pause();
-      audio.currentTime = 0;
-      setPlayingAyah(null);
-      return;
-    }
-
-    setAudioError("");
-    setAudioLoading(true);
-    try {
-      const officialUrl = await fetchQuranFoundationAudioUrl("verse", selectedAyah.surahNumber, selectedAyah.numberInSurah);
-      const audioUrl = officialUrl ?? quranAyahAudioUrl(selectedAyah.number);
-      audio.pause();
-      audio.src = audioUrl;
-      audio.load();
-      await audio.play();
-      setPlayingAyah(selectedAyah.number);
-      setPlayingSurah(null);
-    } catch {
-      setPlayingAyah(null);
-      setAudioError(ar
-        ? "تعذّر تشغيل تلاوة الآية. تحقق من اتصالك وحاول مجددًا."
-        : "Could not play this Ayah. Check your connection and try again.");
-    } finally {
-      setAudioLoading(false);
-    }
-  }
-
-  async function playCurrentSelectionOrSurah() {
-    if (selectedAyah) {
-      await playSelectedAyah();
-      return;
-    }
-    if (!audioRef.current) return;
-
-    const audio = audioRef.current;
-    if (playingSurah === state.quranSurah || playingAyah !== null) {
-      audio.pause();
-      audio.currentTime = 0;
-      setPlayingSurah(null);
-      return;
-    }
-
-    setAudioError("");
-    setAudioLoading(true);
-    try {
-      const officialUrl = await fetchQuranFoundationAudioUrl("chapter", state.quranSurah);
-      const audioUrl = officialUrl ?? await fetchMenhagSurahAudioUrl(state.quranSurah);
-      if (!audioUrl) throw new Error("No audio source is available for this Surah.");
-      audio.pause();
-      audio.src = audioUrl;
-      audio.load();
-      await audio.play();
-      setPlayingSurah(state.quranSurah);
-      setPlayingAyah(null);
-    } catch (reason) {
-      setPlayingSurah(null);
-      setAudioError(ar
-        ? "تعذّر تشغيل السورة كاملة. تحقق من اتصالك وحاول مجددًا."
-        : (reason instanceof Error ? reason.message : "Could not play this Surah."));
-    } finally {
-      setAudioLoading(false);
     }
   }
 
@@ -718,9 +635,14 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
         <span>{selectedAyahIsMarked ? (ar ? "إزالة" : "Remove") : (ar ? "علامة" : "Mark")}</span>
       </button>
       <span className="ayah-action-divider" aria-hidden="true" />
-      <button type="button" className="ayah-action-button" onClick={() => void playSelectedAyah()} title={ar ? "استماع إلى الآية" : "Play recitation"}>
-        <Icon name={playingAyah === selectedAyah.number ? "pause" : "play"} size={16} />
-        <span>{playingAyah === selectedAyah.number ? "إيقاف" : "استماع"}</span>
+      <button
+        type="button"
+        className="ayah-action-button is-unavailable"
+        disabled
+        title={ar ? "سيُتاح الاستماع بعد تأكيد حقوق استخدام التسجيلات" : "Audio will be enabled after recording permissions are confirmed"}
+      >
+        <Icon name="play" size={16} />
+        <span>{ar ? "استماع قريبًا" : "Listen soon"}</span>
       </button>
     </div>,
     document.body,
@@ -753,17 +675,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
         </nav>
       </header>
 
-      <audio
-        ref={audioRef}
-        preload="none"
-        onEnded={() => { setPlayingAyah(null); setPlayingSurah(null); }}
-        onError={() => {
-          setPlayingAyah(null);
-          setPlayingSurah(null);
-          setAudioError(ar ? "تعذّر تحميل التلاوة الصوتية." : "The recitation audio could not be loaded.");
-        }}
-      />
-
       {!showSaved && !showRadio && (
         <section className="quran-bar quran-toolbar-row" dir="ltr">
           <div className="quran-toolbar-actions">
@@ -773,16 +684,11 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
             <button
               type="button"
               className="btn quran-audio-main-button"
-              onClick={() => void playCurrentSelectionOrSurah()}
-              disabled={audioLoading}
-              title={selectedAyah ? (ar ? `تشغيل الآية ${selectedAyah.numberInSurah}` : `Play Ayah ${selectedAyah.numberInSurah}`) : (ar ? "تشغيل السورة كاملة" : "Play the whole Surah")}
+              disabled
+              title={ar ? "سيُتاح تشغيل التلاوة بعد تأكيد حقوق استخدام التسجيلات" : "Recitation playback will be enabled after recording permissions are confirmed"}
             >
-              <Icon name={audioLoading ? "clock" : (playingAyah !== null || playingSurah === state.quranSurah ? "pause" : "play")} size={17} />
-              <span>{audioLoading
-                ? (ar ? "جارٍ التحميل…" : "Loading…")
-                : (playingAyah !== null || playingSurah === state.quranSurah)
-                  ? (ar ? "إيقاف الصوت" : "Pause audio")
-                  : (ar ? "تشغيل الصوت" : "Play audio")}</span>
+              <Icon name="play" size={17} />
+              <span>{ar ? "تشغيل الصوت قريبًا" : "Audio coming soon"}</span>
             </button>
             {readingMark && (
               <button type="button" className="btn btn-soft" onClick={returnToReadingMark}>
@@ -825,13 +731,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           <button type="button" className="btn btn-soft" onClick={() => setRetryToken((value) => value + 1)}>{text.retry}</button>
         </div>
       )}
-      {audioError && (
-        <div className="notice notice-error quran-audio-status" role="alert">
-          <span>{audioError}</span>
-          <button type="button" className="btn btn-ghost" onClick={() => setAudioError("")}>{ar ? "إغلاق" : "Dismiss"}</button>
-        </div>
-      )}
-
       {showRadio ? (
         <QuranRadioPage ar={ar} />
       ) : showSaved ? (
