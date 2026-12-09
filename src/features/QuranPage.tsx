@@ -6,7 +6,7 @@ import type { copy } from "../app/locale";
 import { Icon } from "../components/Icon";
 import { QuranRadioPage } from "./QuranRadioPage";
 import {
-  adjacentQuranPage, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
+  adjacentQuranPage, cleanQuranTextForDisplay, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
   fetchSurahList, type QuranPage as QuranPageData,
   type QuranPageVerse, type SurahInfo,
 } from "../services/quran";
@@ -104,7 +104,7 @@ function ayahDisplayText(
 ): string {
   // The verse number is rendered separately as a stable (1) marker.
   // Remove the source's end-of-ayah glyph so it cannot affect bidirectional layout.
-  let displayText = value.replace(/\u06dd/gu, "").trim();
+  let displayText = cleanQuranTextForDisplay(value).replace(/\u06dd/gu, "").trim();
 
   // Many Uthmani text feeds prefix the basmala to the first ayah's text.
   // The app already renders it separately as calligraphy above the ayah, so
@@ -651,17 +651,11 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   return (
     <div className={`page quran-page${showSaved ? " is-saved" : ""}${showRadio ? " is-radio" : ""}${error ? " has-error" : ""}`}>
       <header className="quran-portal-header" dir="ltr">
-        <button
-          type="button"
-          className="quran-portal-brand"
-          onClick={() => onNavigate("home")}
-          aria-label={ar ? "العودة إلى أذكار" : "Back to Azkar"}
-          title={ar ? "العودة إلى أذكار" : "Back to Azkar"}
-        >
-          <span className="quran-portal-book" aria-hidden="true" />
-          <span className="quran-portal-wordmark" aria-hidden="true" />
-        </button>
-        <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir="ltr">
+        <div className="quran-portal-brand" aria-hidden="true">
+          <span className="quran-portal-book" />
+          <span className="quran-portal-wordmark" />
+        </div>
+        <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir={ar ? "rtl" : "ltr"}>
           <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
             {ar ? "المحفوظات" : "Saved"}
             <span className="quran-tab-count">{state.quranBookmarks.length}</span>
@@ -673,6 +667,15 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
             {ar ? "المصحف" : "Mushaf"}
           </button>
         </nav>
+        <button
+          type="button"
+          className="quran-portal-back"
+          onClick={() => onNavigate("home")}
+          dir={ar ? "rtl" : "ltr"}
+        >
+          <Icon name="arrow" flip size={16} />
+          <span>{ar ? "الرجوع" : "Back"}</span>
+        </button>
       </header>
 
       {!showSaved && !showRadio && (

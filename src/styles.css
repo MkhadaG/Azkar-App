@@ -2124,6 +2124,7 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-radio-hero {
   position: relative;
   isolation: isolate;
+  direction: ltr;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
   width: 100%;
@@ -2435,5 +2436,73 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   .quran-page.is-radio .quran-radio-hero {
     height: 230px;
     min-height: 230px;
+  }
+}
+
+
+/* Quran header: the explicit Back control replaces the clickable logo assumption. */
+.quran-portal-brand { cursor: default; }
+.quran-portal-back {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 9px;
+  background: rgba(255,255,255,.055);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.quran-portal-back:hover {
+  border-color: rgba(255,255,255,.24);
+  background: rgba(255,255,255,.10);
+  color: var(--ink);
+}
+
+/* Override obsolete player rules that used to float the live pill and play
+   button over the artwork instead of keeping them in the content/control rows. */
+.quran-radio-hero-content > .quran-radio-live-pill {
+  position: static;
+  inset: auto;
+  align-self: flex-start;
+  margin-bottom: 12px;
+}
+.quran-radio-controls > .quran-radio-play {
+  position: relative;
+  inset: auto;
+  transform: none;
+  margin: 0;
+}
+.quran-radio-controls > .quran-radio-play:hover:not(:disabled) {
+  transform: scale(1.055);
+}
+
+@media (max-width: 560px) {
+  .quran-portal-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+  .quran-portal-brand { gap: 7px; }
+  .quran-portal-back {
+    min-height: 34px;
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 560px) {
+  .shell.shell-quran .quran-page.is-radio > .quran-radio-page {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .quran-page.is-radio .quran-radio-hero {
+    height: 250px;
+    min-height: 250px;
   }
 }

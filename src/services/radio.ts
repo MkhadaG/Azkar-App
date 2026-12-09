@@ -1,5 +1,15 @@
 const RADIO_API_URL = "https://data-rosy.vercel.app/radio.json";
 const QURAN_STATION_NAME = "القرآن الكريم";
+const CAIRO_QURAN_STREAM_URL = "https://stream.radiojar.com/8s5u5tpdtwzuv";
+const CAIRO_QURAN_STATION: QuranRadioStation = {
+  id: 19,
+  name: "إذاعة القرآن الكريم من القاهرة",
+  url: CAIRO_QURAN_STREAM_URL,
+};
+
+function cairoQuranStationFallback(): QuranRadioStation {
+  return { ...CAIRO_QURAN_STATION };
+}
 
 export interface QuranRadioStation {
   id: number;
@@ -70,18 +80,24 @@ function normalizeArabic(value: string): string {
  * query parameters.
  */
 export async function fetchQuranRadioStation(signal?: AbortSignal): Promise<QuranRadioStation> {
-  const response = await fetch(RADIO_API_URL, {
-    headers: { Accept: "application/json" },
-    signal,
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`The Quran Radio list returned HTTP ${response.status}.`);
+  let payload: unknown;
+  try {
+    const response = await fetch(RADIO_API_URL, {
+      headers: { Accept: "application/json" },
+      signal,
+      cache: "no-store",
+    });
+    if (!response.ok) return cairoQuranStationFallback();
+    payload = await response.json();
+  } catch (reason) {
+    // Respect an intentional cancellation, but keep the Cairo broadcast
+    // available when the community-hosted station directory is temporarily down.
+    if (signal?.aborted) throw reason;
+    return cairoQuranStationFallback();
   }
 
-  const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null) {
-    throw new Error("The Quran Radio service returned an invalid response.");
+    return cairoQuranStationFallback();
   }
 
   const root = payload as Record<string, unknown>;
@@ -101,27 +117,36 @@ export async function fetchQuranRadioStation(signal?: AbortSignal): Promise<Qura
   });
 
   if (typeof station !== "object" || station === null) {
-    throw new Error("The dedicated Quran radio station was not found in the radio list.");
+    return cairoQuranStationFallback();
   }
 
   const record = station as Record<string, unknown>;
   const id = typeof record.id === "number" ? record.id : Number(record.id);
   const name = typeof record.name === "string" ? record.name.trim() : "";
-  const streamUrl = typeof record.url === "string"
-    ? record.url
-    : typeof record.radio_url === "string"
-      ? record.radio_url
+  // Prefer the stable radio_url field documented by the API. Its current
+  // live response may instead contain a RadioJar URL signed for only 5 seconds.
+  const streamUrl = typeof record.radio_url === "string" && record.radio_url.trim()
+    ? record.radio_url.trim()
+    : typeof record.url === "string"
+      ? record.url.trim()
       : "";
 
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(streamUrl);
   } catch {
-    throw new Error("The Quran radio station did not provide a valid stream URL.");
+    return cairoQuranStationFallback();
   }
 
   if (!Number.isInteger(id) || !name || parsedUrl.protocol !== "https:") {
-    throw new Error("The Quran radio station information is incomplete or unsafe.");
+    return cairoQuranStationFallback();
+  }
+
+  const isCairoBroadcast = normalizeArabic(name).includes(normalizeArabic("القاهرة"));
+  const hasShortLivedRadioJarToken =
+    parsedUrl.searchParams.has("rj-ttl") || parsedUrl.searchParams.has("rj-tok");
+  if (isCairoBroadcast && hasShortLivedRadioJarToken) {
+    parsedUrl = new URL(CAIRO_QURAN_STREAM_URL);
   }
 
   return { id, name, url: parsedUrl.toString() };

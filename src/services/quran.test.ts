@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adjacentQuranPage, fetchQuranPage, quranAyahAudioUrl, type QuranPage } from "./quran";
+import { adjacentQuranPage, cleanQuranTextForDisplay, fetchQuranPage, quranAyahAudioUrl, type QuranPage } from "./quran";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("cleanQuranTextForDisplay", () => {
+  it("removes the unwanted U+06DF mark while preserving other Quranic diacritics", () => {
+    expect(cleanQuranTextForDisplay("ا۟لرَّحْمَٰن")).toBe("الرَّحْمَٰن");
+  });
 });
 
 describe("adjacentQuranPage", () => {

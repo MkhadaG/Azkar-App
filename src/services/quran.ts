@@ -11,6 +11,15 @@ export interface SurahInfo {
   numberOfAyahs: number;
 }
 
+/**
+ * Remove the small high rounded zero (U+06DF), which the chosen display font
+ * renders as a distracting black circle in the reader. Other Quranic marks
+ * and diacritics are intentionally preserved.
+ */
+export function cleanQuranTextForDisplay(value: string): string {
+  return value.replace(/\u06DF/gu, "");
+}
+
 export interface QuranPageVerse {
   text: string;
   number: number;
