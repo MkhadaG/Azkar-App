@@ -2054,19 +2054,24 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 }
 
 /* Quran text: slightly larger, with a darker ink color for comfortable reading. */
-.quran-page .mushaf-text-flow {
+.quran-page .mushaf-text-flow,
+.mushaf-overlay .mushaf-text-flow {
   font-family: "KFGQPC Nastaleeq", "Azkar Quran", serif;
   font-size: clamp(26px, 2.4vw, 36px);
   line-height: 1.92;
   color: #0d1220;
   font-weight: 400;
 }
+.quran-page .quran-ayah-text,
+.mushaf-overlay .quran-ayah-text {
+  color: #0d1220;
+}
 
 /* Radio player: compact, landscape layout matching the supplied reference. */
 .quran-page.is-radio > .quran-radio-page {
   display: grid;
-  grid-template-rows: 36px minmax(270px, 1fr) 20px;
-  align-content: center;
+  grid-template-rows: 36px auto 20px;
+  align-content: start;
   align-items: stretch;
   gap: 10px;
   width: min(100%, 1120px);
