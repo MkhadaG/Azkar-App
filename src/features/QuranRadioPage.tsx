@@ -84,7 +84,7 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
         </button>
         <div className="quran-radio-broadcast-label">
           <span className="quran-radio-broadcast-dot" />
-          {ar ? "البث الإذاعي المباشر • مكة المكرمة" : "LIVE QURAN BROADCAST • MAKKAH"}
+          {ar ? "البث الإذاعي المباشر • القاهرة" : "LIVE QURAN BROADCAST • CAIRO"}
         </div>
       </header>
 
@@ -161,8 +161,10 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
             <p className="quran-radio-error" role="alert">
               {ar
                 ? ((playback.error || stationError).toLowerCase().includes("notallowed")
-                  ? "يحتاج تشغيل الصوت إلى تفاعل مباشر. اضغط تشغيل مرة أخرى."
-                  : "تعذّر تشغيل بث إذاعة القرآن الكريم. تحقق من اتصالك وحاول مجددًا.")
+                  ? "اضغط تشغيل مرة أخرى للسماح بتشغيل الصوت."
+                  : (playback.error || stationError).toLowerCase().includes("backup mp3 stream")
+                    ? "تعذّر تشغيل البث الرسمي والبث الاحتياطي. تحقق من اتصالك وحاول مجددًا."
+                    : "حدثت مشكلة أثناء الاتصال ببث إذاعة القرآن الكريم. حاول مرة أخرى.")
                 : (playback.error || stationError)}
             </p>
           )}
