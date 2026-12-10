@@ -1,93 +1,73 @@
+import Hls from "hls.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchQuranRadioStation, getQuranRadioPlaybackState, startQuranRadio } from "./radio";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("fetchQuranRadioStation", () => {
-  it("replaces Cairo's five-second RadioJar token with the documented stable stream", async () => {
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        radios: [{
-          id: 19,
-          name: "إذاعة القرأن الكريم من القاهرة",
-          url: "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=temporary",
-        }],
-      }),
-    });
+  it("uses the official Cairo HLS stream and a direct MP3 fallback without a third-party directory request", async () => {
+    const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
 
     await expect(fetchQuranRadioStation()).resolves.toEqual({
       id: 19,
-      name: "إذاعة القرأن الكريم من القاهرة",
-      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
-    });
-  });
-
-  it("falls back to the documented Cairo stream when the radio directory is unavailable", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network unavailable")));
-
-    await expect(fetchQuranRadioStation()).resolves.toEqual({
-      id: 19,
       name: "إذاعة القرآن الكريم من القاهرة",
-      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
+      url: "https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8",
+      fallbackUrl: "https://stream.zeno.fm/tv0x28xvyc9uv",
     });
-  });
-
-  it("prefers the stable radio_url value when the API supplies it", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        radios: [{
-          id: 19,
-          name: "إذاعة القرآن الكريم من القاهرة",
-          radio_url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
-          url: "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=temporary",
-        }],
-      }),
-    }));
-
-    await expect(fetchQuranRadioStation()).resolves.toMatchObject({
-      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
-    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
-
 describe("startQuranRadio", () => {
-  it("starts a station already loaded by the page without fetching again after the click", async () => {
+  it("plays the MP3 fallback when this WebView does not support HLS", async () => {
     const playSpy = vi.fn().mockImplementation(() => {
       expect(getQuranRadioPlaybackState().loading).toBe(true);
       return Promise.resolve();
     });
+    const setSourceSpy = vi.fn();
+
     class FakeAudio extends EventTarget {
       preload = "none";
       volume = 1;
-      src = "";
+      error: MediaError | null = null;
+      private currentSource = "";
       play = playSpy;
+      load = vi.fn();
       pause() {
         this.dispatchEvent(new Event("pause"));
       }
-      load = vi.fn();
+      removeAttribute(name: string) {
+        if (name === "src") {
+          this.currentSource = "";
+        }
+      }
+      set src(value: string) {
+        this.currentSource = value;
+        setSourceSpy(value);
+      }
+      get src() {
+        return this.currentSource;
+      }
+      get currentSrc() {
+        return this.currentSource;
+      }
     }
+
     vi.stubGlobal("Audio", FakeAudio);
-    const fetch = vi.fn();
-    vi.stubGlobal("fetch", fetch);
+    vi.spyOn(Hls, "isSupported").mockReturnValue(false);
 
-    const station = {
-      id: 19,
-      name: "إذاعة القرآن الكريم من القاهرة",
-      url: "https://stream.radiojar.com/8s5u5tpdtwzuv",
-    };
-
+    const station = await fetchQuranRadioStation();
     const pendingPlayback = startQuranRadio(station);
-    // play() must run before startQuranRadio yields, and the playback request
-    // must not make another network request once the user presses Play.
+
+    // Direct MP3 playback is started immediately; no second station-directory
+    // request is made between the click and audio.play().
     expect(playSpy).toHaveBeenCalledOnce();
+    expect(setSourceSpy).toHaveBeenCalledWith(station.fallbackUrl);
     await expect(pendingPlayback).resolves.toEqual(station);
     expect(getQuranRadioPlaybackState().playing).toBe(true);
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
