@@ -681,7 +681,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     <div className={`page quran-page${showSurahIndex ? " is-index" : ""}${showSaved ? " is-saved" : ""}${showRadio ? " is-radio" : ""}${error ? " has-error" : ""}`}>
       <header className="quran-portal-header" dir="ltr">
         <div className="quran-portal-brand" aria-hidden="true">
-          <span className="quran-portal-book"><Icon name="mosque" size={23} /></span>
+          <span className="quran-portal-book"><Icon name="quranBook" size={23} /></span>
           <span className="quran-portal-wordmark" />
         </div>
         <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir={ar ? "rtl" : "ltr"}>
