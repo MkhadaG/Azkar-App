@@ -96,6 +96,60 @@ describe("fetchQuranRadioStation", () => {
 });
 
 describe("startQuranRadio", () => {
+
+  it("calls play synchronously with the page's fresh API station before doing any other fetch", async () => {
+    const signedUrl = "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=page-load-token";
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    const playSpy = vi.fn().mockImplementation(() => {
+      expect(getQuranRadioPlaybackState().loading).toBe(true);
+      return Promise.resolve();
+    });
+    let currentSource = "";
+    class FakeAudio extends EventTarget {
+      preload = "none";
+      volume = 1;
+      private source = "";
+      play = playSpy;
+      load = vi.fn();
+      pause() {
+        this.dispatchEvent(new Event("pause"));
+      }
+      removeAttribute(name: string) {
+        if (name === "src") this.source = "";
+      }
+      set src(value: string) {
+        this.source = value;
+        currentSource = value;
+      }
+      get src() {
+        return this.source;
+      }
+      get currentSrc() {
+        return this.source;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+
+    const station = {
+      id: 19,
+      name: "إذاعة القرأن الكريم من القاهرة",
+      url: signedUrl,
+      hlsFallbackUrl: HLS_URL,
+      mp3FallbackUrl: MP3_URL,
+      source: "islamic-api" as const,
+    };
+    const pending = startQuranRadio(station);
+
+    // Since the page already loaded this fresh URL, no fetch/await comes
+    // between the Play click and the immediate audio.play() call.
+    expect(playSpy).toHaveBeenCalledOnce();
+    expect(currentSource).toBe(signedUrl);
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(pending).resolves.toEqual(station);
+  });
+
   it("fetches a fresh signed URL again when Play is pressed instead of reusing the page-load URL", async () => {
     const oldUrl = "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=old-token";
     const freshUrl = "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=play-click-token";
