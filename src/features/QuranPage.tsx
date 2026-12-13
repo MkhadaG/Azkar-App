@@ -125,7 +125,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const [surahSearch, setSurahSearch] = useState("");
   const [surahLoading, setSurahLoading] = useState(true);
   const [pageData, setPageData] = useState<QuranPageData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
   const [showSurahIndex, setShowSurahIndex] = useState(true);
