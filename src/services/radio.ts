@@ -47,6 +47,9 @@ let radioAudio: HTMLAudioElement | null = null;
 let radioHls: Hls | null = null;
 let playbackAttempt = 0;
 let activeStream: "api" | "hls" | "mp3" | "none" = "none";
+let preparedSourceUrl = "";
+let preparedStation: QuranRadioStation | null = null;
+let retryPreparedStream = false;
 
 function publishPlaybackState(update: Partial<QuranRadioPlaybackState>): void {
   Object.assign(playbackState, update);
@@ -86,8 +89,8 @@ function officialFallbackStation(): QuranRadioStation {
  * Islamic-APIs documents https://data-rosy.vercel.app/radio.json.
  * Its live response currently uses { radios: [...] } and the Cairo record's
  * stream field is url (the README example calls it radio_url). Cairo's
- * RadioJar URL is signed for only a few seconds, so it must be fetched again
- * from the Play click instead of reusing the URL loaded when the page opened.
+ * RadioJar URL is signed for only a few seconds, so the page's lookup is used
+ * immediately on click; an expired URL is refreshed and retried.
  */
 export async function fetchQuranRadioStation(): Promise<QuranRadioStation> {
   try {
@@ -171,12 +174,21 @@ function destroyRadioHls(): void {
   radioHls = null;
 }
 
-function prepareAudioSource(audio: HTMLAudioElement, url: string): void {
+function prepareAudioSource(
+  audio: HTMLAudioElement,
+  url: string,
+  station: QuranRadioStation,
+  stream: "api" | "hls" | "mp3",
+): void {
   audio.pause();
   audio.removeAttribute("src");
   audio.src = url;
   audio.volume = playbackState.volume;
   audio.load();
+  preparedSourceUrl = url;
+  preparedStation = station;
+  activeStream = stream;
+  retryPreparedStream = false;
 }
 
 function getRadioAudio(): HTMLAudioElement {
@@ -199,6 +211,7 @@ function getRadioAudio(): HTMLAudioElement {
       if (playbackState.loading) return;
       const failedStream = activeStream;
       activeStream = "none";
+      retryPreparedStream = false;
       const streamName = failedStream === "api"
         ? "The Islamic-APIs radio stream"
         : failedStream === "hls"
@@ -216,6 +229,12 @@ function getRadioAudio(): HTMLAudioElement {
   return radioAudio;
 }
 
+function autoplayError(reason: unknown): string {
+  return isAutoplayBlocked(reason)
+    ? "NotAllowedError: press Play again to allow audio playback."
+    : errorMessage(reason);
+}
+
 async function playHlsFallback(
   audio: HTMLAudioElement,
   station: QuranRadioStation,
@@ -226,7 +245,7 @@ async function playHlsFallback(
   }
 
   destroyRadioHls();
-  prepareAudioSource(audio, station.hlsFallbackUrl);
+  prepareAudioSource(audio, station.hlsFallbackUrl, station, "hls");
   const hls = new Hls({
     enableWorker: true,
     maxBufferLength: 30,
@@ -257,7 +276,10 @@ async function playHlsFallback(
         finish(new Error("Radio playback was cancelled."));
         return;
       }
-      void audio.play().then(() => finish()).catch(finish);
+      void audio.play().then(() => finish()).catch((reason: unknown) => {
+        if (isAutoplayBlocked(reason)) retryPreparedStream = true;
+        finish(reason);
+      });
     });
 
     hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -280,47 +302,85 @@ async function playMp3Fallback(
 ): Promise<void> {
   if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
   destroyRadioHls();
-  prepareAudioSource(audio, station.mp3FallbackUrl);
-  await audio.play();
-  if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
-  activeStream = "mp3";
+  prepareAudioSource(audio, station.mp3FallbackUrl, station, "mp3");
+  try {
+    await audio.play();
+    if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
+  } catch (reason) {
+    if (isAutoplayBlocked(reason)) retryPreparedStream = true;
+    throw reason;
+  }
 }
 
-function autoplayError(reason: unknown): string {
-  return isAutoplayBlocked(reason)
-    ? "NotAllowedError: press Play again to allow audio playback."
-    : errorMessage(reason);
-}
-
-export async function startQuranRadio(): Promise<QuranRadioStation> {
+export async function startQuranRadio(loadedStation?: QuranRadioStation): Promise<QuranRadioStation> {
   if (playbackState.loading) {
     throw new Error("The Quran radio is already starting.");
   }
 
   const audio = getRadioAudio();
+
+  // First retry a source whose previous play() call was blocked by the
+  // WebView. This call happens directly in the new Play click, before a fetch.
+  if (retryPreparedStream && preparedSourceUrl && audio.src === preparedSourceUrl && preparedStation) {
+    const stationToResume = preparedStation;
+    publishPlaybackState({ playing: false, loading: true, error: "" });
+    try {
+      await audio.play();
+      retryPreparedStream = false;
+      publishPlaybackState({ playing: true, loading: false, error: "" });
+      return stationToResume;
+    } catch (reason) {
+      publishPlaybackState({ playing: false, loading: false, error: autoplayError(reason) });
+      throw reason;
+    }
+  }
+
   const attempt = ++playbackAttempt;
-  activeStream = "none";
   publishPlaybackState({ playing: false, loading: true, error: "" });
+  activeStream = "none";
   destroyRadioHls();
 
-  // Fetch inside the Play action so the short-lived RadioJar token is fresh.
-  // The page's earlier station lookup is display-only and is never reused here.
-  const station = await fetchQuranRadioStation();
+  // Use the page's just-loaded signed token first. Calling audio.play() before
+  // the first await preserves the user's click activation in Chromium WebView.
+  let station = loadedStation ?? await fetchQuranRadioStation();
   if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
 
   let apiFailure: unknown;
-  try {
-    prepareAudioSource(audio, station.url);
-    await audio.play();
+  if (station.source === "islamic-api") {
+    prepareAudioSource(audio, station.url, station, "api");
+    try {
+      await audio.play();
+      if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
+      publishPlaybackState({ playing: true, loading: false, error: "" });
+      return station;
+    } catch (reason) {
+      apiFailure = reason;
+      if (isAutoplayBlocked(reason)) {
+        retryPreparedStream = true;
+        publishPlaybackState({ playing: false, loading: false, error: autoplayError(reason) });
+        throw reason;
+      }
+    }
+
+    // The page token may have expired while the Surah/Radio screen was open.
+    // Ask the API for a new one and try it once before using the official feeds.
+    station = await fetchQuranRadioStation();
     if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
-    activeStream = station.source === "islamic-api" ? "api" : "hls";
-    publishPlaybackState({ playing: true, loading: false, error: "" });
-    return station;
-  } catch (reason) {
-    apiFailure = reason;
-    if (isAutoplayBlocked(reason)) {
-      publishPlaybackState({ playing: false, loading: false, error: autoplayError(reason) });
-      throw reason;
+    if (station.source === "islamic-api" && station.url !== preparedSourceUrl) {
+      prepareAudioSource(audio, station.url, station, "api");
+      try {
+        await audio.play();
+        if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
+        publishPlaybackState({ playing: true, loading: false, error: "" });
+        return station;
+      } catch (reason) {
+        apiFailure = reason;
+        if (isAutoplayBlocked(reason)) {
+          retryPreparedStream = true;
+          publishPlaybackState({ playing: false, loading: false, error: autoplayError(reason) });
+          throw reason;
+        }
+      }
     }
   }
 
@@ -328,7 +388,6 @@ export async function startQuranRadio(): Promise<QuranRadioStation> {
   try {
     await playHlsFallback(audio, station, attempt);
     if (attempt !== playbackAttempt) throw new Error("Radio playback was cancelled.");
-    activeStream = "hls";
     publishPlaybackState({ playing: true, loading: false, error: "" });
     return station;
   } catch (reason) {
@@ -359,6 +418,9 @@ export function pauseQuranRadio(): void {
   destroyRadioHls();
   radioAudio?.pause();
   activeStream = "none";
+  preparedSourceUrl = "";
+  preparedStation = null;
+  retryPreparedStream = false;
   publishPlaybackState({ playing: false, loading: false });
 }
 
