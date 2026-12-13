@@ -112,9 +112,9 @@ export async function fetchQuranRadioStation(): Promise<QuranRadioStation> {
         !normalizeArabic(name).includes(normalizeArabic("السنة"));
     };
 
-    const cairoRecord = records.find((record) =>
+    const cairoRecord = records.find((record): record is Record<string, unknown> =>
       isQuranStation(record) &&
-      normalizeArabic(String((record as Record<string, unknown>).name)).includes(cairoName)
+      normalizeArabic(String(record.name)).includes(cairoName)
     );
     const selectedRecord = cairoRecord ?? records.find(isQuranStation);
     if (!selectedRecord) return officialFallbackStation();
