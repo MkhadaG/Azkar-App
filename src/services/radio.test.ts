@@ -1,6 +1,14 @@
 import Hls from "hls.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchQuranRadioStation, getQuranRadioPlaybackState, startQuranRadio } from "./radio";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+let radio: typeof import("./radio");
+
+beforeEach(async () => {
+  // The service intentionally owns a long-lived HTMLAudioElement. Reload the
+  // module for each test so one test's fake audio element cannot leak into the next.
+  vi.resetModules();
+  radio = await import("./radio");
+});
 
 const API_URL = "https://data-rosy.vercel.app/radio.json";
 const HLS_URL =
@@ -48,7 +56,7 @@ describe("fetchQuranRadioStation", () => {
     const fetch = vi.fn().mockResolvedValue(mockResponse(apiPayload(signedUrl)));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(fetchQuranRadioStation()).resolves.toEqual({
+    await expect(radio.fetchQuranRadioStation()).resolves.toEqual({
       id: 19,
       name: "إذاعة القرأن الكريم من القاهرة",
       url: signedUrl,
@@ -74,7 +82,7 @@ describe("fetchQuranRadioStation", () => {
     };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse(payload)));
 
-    await expect(fetchQuranRadioStation()).resolves.toMatchObject({
+    await expect(radio.fetchQuranRadioStation()).resolves.toMatchObject({
       id: 19,
       url: signedUrl,
       source: "islamic-api",
@@ -84,7 +92,7 @@ describe("fetchQuranRadioStation", () => {
   it("uses the official Cairo fallback if the directory is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network unavailable")));
 
-    await expect(fetchQuranRadioStation()).resolves.toEqual({
+    await expect(radio.fetchQuranRadioStation()).resolves.toEqual({
       id: 19,
       name: "إذاعة القرآن الكريم من القاهرة",
       url: HLS_URL,
@@ -103,7 +111,7 @@ describe("startQuranRadio", () => {
     vi.stubGlobal("fetch", fetch);
 
     const playSpy = vi.fn().mockImplementation(() => {
-      expect(getQuranRadioPlaybackState().loading).toBe(true);
+      expect(radio.getQuranRadioPlaybackState().loading).toBe(true);
       return Promise.resolve();
     });
     let currentSource = "";
@@ -140,7 +148,7 @@ describe("startQuranRadio", () => {
       mp3FallbackUrl: MP3_URL,
       source: "islamic-api" as const,
     };
-    const pending = startQuranRadio(station);
+    const pending = radio.startQuranRadio(station);
 
     // Since the page already loaded this fresh URL, no fetch/await comes
     // between the Play click and the immediate audio.play() call.
@@ -187,15 +195,15 @@ describe("startQuranRadio", () => {
     vi.stubGlobal("Audio", FakeAudio);
 
     // This first lookup represents the station metadata loaded when the page opened.
-    await fetchQuranRadioStation();
-    const station = await startQuranRadio();
+    await radio.fetchQuranRadioStation();
+    const station = await radio.startQuranRadio();
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(currentSource).toBe(freshUrl);
     expect(currentSource).not.toBe(oldUrl);
     expect(playSpy).toHaveBeenCalledOnce();
     expect(station.url).toBe(freshUrl);
-    expect(getQuranRadioPlaybackState().playing).toBe(true);
+    expect(radio.getQuranRadioPlaybackState().playing).toBe(true);
   });
 
   it("tries the MP3 backup when the API stream fails and HLS is unsupported", async () => {
@@ -236,12 +244,12 @@ describe("startQuranRadio", () => {
     vi.stubGlobal("Audio", FakeAudio);
     vi.spyOn(Hls, "isSupported").mockReturnValue(false);
 
-    const station = await startQuranRadio();
+    const station = await radio.startQuranRadio();
 
     expect(setSources).toEqual([signedUrl, MP3_URL]);
     expect(playSpy).toHaveBeenCalledTimes(2);
     expect(station.source).toBe("islamic-api");
-    expect(getQuranRadioPlaybackState().playing).toBe(true);
+    expect(radio.getQuranRadioPlaybackState().playing).toBe(true);
   });
 
   it("does not trigger delayed fallbacks when the WebView explicitly blocks playback", async () => {
@@ -274,10 +282,10 @@ describe("startQuranRadio", () => {
     }
     vi.stubGlobal("Audio", FakeAudio);
 
-    await expect(startQuranRadio()).rejects.toMatchObject({ name: "NotAllowedError" });
+    await expect(radio.startQuranRadio()).rejects.toMatchObject({ name: "NotAllowedError" });
     expect(playSpy).toHaveBeenCalledOnce();
-    expect(getQuranRadioPlaybackState().error).toContain("NotAllowedError");
-    expect(getQuranRadioPlaybackState().playing).toBe(false);
+    expect(radio.getQuranRadioPlaybackState().error).toContain("NotAllowedError");
+    expect(radio.getQuranRadioPlaybackState().playing).toBe(false);
   });
 });
 
