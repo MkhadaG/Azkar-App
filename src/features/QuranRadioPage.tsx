@@ -55,9 +55,10 @@ export function QuranRadioPage({ ar }: QuranRadioPageProps) {
 
     try {
       if (!station) return;
-      // Fetch a new signed stream URL at the moment Play is pressed. The URL
-      // loaded on page open may expire before the user starts playback.
-      const currentStation = await startQuranRadio();
+      // Use the freshly loaded token immediately in the click handler. If it
+      // has expired, the audio service refreshes it and retains a source for
+      // a direct second-click retry if WebView blocks delayed playback.
+      const currentStation = await startQuranRadio(station);
       setStation(currentStation);
       setStationError("");
     } catch {
