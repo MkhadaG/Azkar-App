@@ -804,7 +804,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
                   ? (ar ? "مكية" : "Meccan")
                   : (ar ? "نوع النزول غير محدد" : "Revelation type unavailable");
               return (
-                <button type="button" className="quran-surah-card" key={surah.number} onClick={() => chooseSurah(surah.number)} role="listitem" dir="ltr">
+                <button type="button" className="quran-surah-card" key={surah.number} onClick={() => chooseSurah(surah.number)} dir="ltr">
                   <span className="quran-surah-number" aria-hidden="true">
                     <span>{new Intl.NumberFormat(ar ? "ar" : "en").format(surah.number)}</span>
                   </span>
