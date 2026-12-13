@@ -37,6 +37,20 @@ function AssetIcon({ name, size, className, style }: IconProps) {
 
 /** Inline SVG icons. The mosque and Tasbih icons use the supplied assets when online. */
 export function Icon({ name, size = 20, flip = false, className = "", style }: IconProps) {
+  if (name === "quranBook") {
+    return (
+      <img
+        className={`icon quran-book-icon ${className}`}
+        src="https://cdn-icons-png.flaticon.com/512/9960/9960119.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        width={size}
+        height={size}
+        style={{ width: size, height: size, objectFit: "contain", ...style }}
+      />
+    );
+  }
   if (name === "mosque" || name === "tasbih") {
     return <AssetIcon name={name} size={size} className={`${flip ? "icon-flip" : ""} ${className}`} style={style} />;
   }
