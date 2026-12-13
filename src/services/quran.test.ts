@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adjacentQuranPage, cleanQuranTextForDisplay, fetchQuranPage, quranAyahAudioUrl, type QuranPage } from "./quran";
+import { adjacentQuranPage, cleanQuranTextForDisplay, fetchQuranPage, getLocalizedSurahMeaning, quranAyahAudioUrl, type QuranPage, type SurahInfo } from "./quran";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,5 +67,22 @@ describe("quranAyahAudioUrl", () => {
   it("rejects verse numbers outside the Quran", () => {
     expect(() => quranAyahAudioUrl(0)).toThrow();
     expect(() => quranAyahAudioUrl(6237)).toThrow();
+  });
+});
+
+
+describe("getLocalizedSurahMeaning", () => {
+  const surah: SurahInfo = {
+    number: 2,
+    name: "سُورَةُ الْبَقَرَةِ",
+    englishName: "Al-Baqara",
+    englishNameTranslation: "The Cow",
+    numberOfAyahs: 286,
+    revelationType: "Medinan",
+  };
+
+  it("uses the Arabic surah label for Arabic and the translated meaning for English", () => {
+    expect(getLocalizedSurahMeaning(surah, "ar")).toBe("البقرة");
+    expect(getLocalizedSurahMeaning(surah, "en")).toBe("The Cow");
   });
 });

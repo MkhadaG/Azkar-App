@@ -7,7 +7,7 @@ import { Icon } from "./Icon";
 
 interface Props { state: AppState; schedules: PrayerSchedule[]; now: Date; }
 
-const prayerOrder: PrayerName[] = ["Dhuhr", "Asr", "Maghrib", "Isha", "Fajr"];
+const prayerOrder: PrayerName[] = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
 function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

@@ -19,7 +19,7 @@ import "./styles.css";
 const sectionIcons: Record<NavSection, IconName> = {
   home: "home",
   prayer: "moon",
-  quran: "book",
+  quran: "mosque",
   azkar: "sun",
   reminders: "bell",
   tasbih: "tasbih",

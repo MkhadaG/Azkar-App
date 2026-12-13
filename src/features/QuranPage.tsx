@@ -7,7 +7,7 @@ import { Icon } from "../components/Icon";
 import { QuranRadioPage } from "./QuranRadioPage";
 import {
   adjacentQuranPage, cleanQuranTextForDisplay, fetchAyahTafsir, fetchQuranPage, fetchQuranPageNumber,
-  fetchSurahList, type QuranPage as QuranPageData,
+  fetchSurahList, getLocalizedSurahMeaning, type QuranPage as QuranPageData,
   type QuranPageVerse, type SurahInfo,
 } from "../services/quran";
 
@@ -122,10 +122,13 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const ar = language === "ar";
   const page = state.quranPage;
   const [surahs, setSurahs] = useState<SurahInfo[]>([]);
+  const [surahSearch, setSurahSearch] = useState("");
+  const [surahLoading, setSurahLoading] = useState(true);
   const [pageData, setPageData] = useState<QuranPageData | null>(null);
   const [, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
+  const [showSurahIndex, setShowSurahIndex] = useState(true);
   const [showSaved, setShowSaved] = useState(false);
   const [showRadio, setShowRadio] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -148,19 +151,38 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const selectedAyahIsMarked = !!selectedAyah && !!readingMark &&
     readingMark.surah === selectedAyah.surahNumber &&
     readingMark.ayah === selectedAyah.numberInSurah;
+  const searchTerm = surahSearch.trim();
+  const normalizedSearchTerm = normalizeArabicForMatch(searchTerm).toLocaleLowerCase();
+  const filteredSurahs = surahs.filter((surah) => {
+    if (!searchTerm) return true;
+    const searchable = [
+      String(surah.number),
+      surah.englishName,
+      surah.englishNameTranslation,
+      surah.name,
+      getLocalizedSurahMeaning(surah, language),
+    ];
+    return searchable.some((value) =>
+      value.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()) ||
+      normalizeArabicForMatch(value).toLocaleLowerCase().includes(normalizedSearchTerm)
+    );
+  });
 
   useEffect(() => {
     let active = true;
+    setSurahLoading(true);
     fetchSurahList().then((items) => {
       if (active) setSurahs(items);
     }).catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : "Could not load the surah index.");
+    }).finally(() => {
+      if (active) setSurahLoading(false);
     });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (state.quranPage !== null) return;
+    if (showSurahIndex || state.quranPage !== null) return;
     let active = true;
     setLoading(true);
     setError("");
@@ -173,10 +195,10 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [state.quranPage, state.quranSurah, state.quranAyah, retryToken, onChange]);
+  }, [showSurahIndex, state.quranPage, state.quranSurah, state.quranAyah, retryToken, onChange]);
 
   useEffect(() => {
-    if (state.quranPage === null) return;
+    if (showSurahIndex || state.quranPage === null) return;
     let active = true;
     setLoading(true);
     setError("");
@@ -187,7 +209,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [state.quranPage, retryToken]);
+  }, [showSurahIndex, state.quranPage, retryToken]);
 
   useEffect(() => {
     setSelectedAyah(null);
@@ -326,6 +348,8 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
       return next === null ? current : { ...current, quranPage: next };
     });
     setShowSaved(false);
+    setShowRadio(false);
+    setShowSurahIndex(false);
     setSelectedAyah(null);
     setPopoverPosition(null);
   }
@@ -334,6 +358,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     onChange((current) => ({ ...current, quranSurah: number, quranAyah: ayah, quranPage: null }));
     setShowSaved(false);
     setShowRadio(false);
+    setShowSurahIndex(false);
     setSelectedAyah(null);
     setPopoverPosition(null);
   }
@@ -351,6 +376,8 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     selectedAyahElement.current = element;
     setSelectedAyah(selected);
     setShowSaved(false);
+    setShowRadio(false);
+    setShowSurahIndex(false);
     onChange((current) => (
       current.quranSurah === selected.surahNumber &&
       current.quranAyah === selected.numberInSurah &&
@@ -465,6 +492,8 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     selectedRangeRef.current = null;
     setPopoverPosition(null);
     setShowSaved(false);
+    setShowRadio(false);
+    setShowSurahIndex(false);
     onChange((current) => ({
       ...current,
       quranSurah: readingMark.surah,
@@ -503,7 +532,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           return;
         }
       }
-      if (showSaved || page === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (showSaved || showRadio || showSurahIndex || page === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) return;
       const forward = ar ? "ArrowLeft" : "ArrowRight";
@@ -518,7 +547,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fullscreen, showSaved, page, ar, selectedAyah, tafsirOpen]);
+  }, [fullscreen, showSaved, showRadio, showSurahIndex, page, ar, selectedAyah, tafsirOpen]);
 
   const renderSheet = (expandable: boolean) => (
     <div className="mushaf-sheet mushaf-text-sheet">
@@ -649,22 +678,26 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   ) : null;
 
   return (
-    <div className={`page quran-page${showSaved ? " is-saved" : ""}${showRadio ? " is-radio" : ""}${error ? " has-error" : ""}`}>
+    <div className={`page quran-page${showSurahIndex ? " is-index" : ""}${showSaved ? " is-saved" : ""}${showRadio ? " is-radio" : ""}${error ? " has-error" : ""}`}>
       <header className="quran-portal-header" dir="ltr">
         <div className="quran-portal-brand" aria-hidden="true">
-          <span className="quran-portal-book" />
+          <span className="quran-portal-book"><Icon name="mosque" size={23} /></span>
           <span className="quran-portal-wordmark" />
         </div>
         <nav className="quran-section-tabs" aria-label={ar ? "أقسام القرآن الكريم" : "Quran sections"} dir={ar ? "rtl" : "ltr"}>
-          <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
+          <button type="button" className={showSurahIndex ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSurahIndex(true); setShowSaved(false); setShowRadio(false); setFullscreen(false); }} aria-current={showSurahIndex ? "page" : undefined}>
+            {ar ? "السور" : "Surahs"}
+            <span className="quran-tab-count">114</span>
+          </button>
+          <button type="button" className={!showSurahIndex && !showSaved && !showRadio ? "is-active" : ""} onClick={() => { setShowSurahIndex(false); setShowSaved(false); setShowRadio(false); }} aria-current={!showSurahIndex && !showSaved && !showRadio ? "page" : undefined}>
+            {ar ? "المصحف" : "Mushaf"}
+          </button>
+          <button type="button" className={showSaved ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSurahIndex(false); setShowSaved(true); setShowRadio(false); setFullscreen(false); }} aria-current={showSaved ? "page" : undefined}>
             {ar ? "المحفوظات" : "Saved"}
             <span className="quran-tab-count">{state.quranBookmarks.length}</span>
           </button>
-          <button type="button" className={showRadio ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSaved(false); setShowRadio(true); setFullscreen(false); }} aria-current={showRadio ? "page" : undefined}>
+          <button type="button" className={showRadio ? "is-active" : ""} onClick={() => { clearAyahSelection(); setShowSurahIndex(false); setShowSaved(false); setShowRadio(true); setFullscreen(false); }} aria-current={showRadio ? "page" : undefined}>
             {ar ? "الاستماع" : "Listen"}
-          </button>
-          <button type="button" className={!showSaved && !showRadio ? "is-active" : ""} onClick={() => { setShowSaved(false); setShowRadio(false); }} aria-current={!showSaved && !showRadio ? "page" : undefined}>
-            {ar ? "المصحف" : "Mushaf"}
           </button>
         </nav>
         <button
@@ -678,7 +711,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
         </button>
       </header>
 
-      {!showSaved && !showRadio && (
+      {!showSurahIndex && !showSaved && !showRadio && (
         <section className="quran-bar quran-toolbar-row" dir="ltr">
           <div className="quran-toolbar-actions">
             <button type="button" className="btn quran-fullscreen-control" onClick={() => void openFullscreen()} aria-label={ar ? "ملء الشاشة" : "Full screen"} title={ar ? "ملء الشاشة" : "Full screen"}>
@@ -734,7 +767,73 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           <button type="button" className="btn btn-soft" onClick={() => setRetryToken((value) => value + 1)}>{text.retry}</button>
         </div>
       )}
-      {showRadio ? (
+      {showSurahIndex ? (
+        <section className="quran-surah-index" aria-label={ar ? "فهرس سور القرآن الكريم" : "Quran surah index"}>
+          <div className="quran-index-heading">
+            <div>
+              <span className="eyebrow">{ar ? "المصحف الشريف" : "THE HOLY QURAN"}</span>
+              <h2>{ar ? "فهرس السور" : "Surah index"}</h2>
+              <p>{ar ? "اختر سورة لبدء القراءة" : "Choose a Surah to start reading"}</p>
+            </div>
+            <span className="quran-index-total">{ar ? "١١٤ سورة" : "114 Chapters"}</span>
+          </div>
+
+          <label className="quran-surah-search" dir={ar ? "rtl" : "ltr"}>
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              value={surahSearch}
+              onChange={(event) => setSurahSearch(event.currentTarget.value)}
+              placeholder={ar ? "ابحث باسم السورة أو معناها أو رقمها..." : "Search by Surah name, meaning, or number..."}
+              aria-label={ar ? "ابحث في سور القرآن" : "Search Quran chapters"}
+            />
+            {surahSearch && (
+              <button type="button" className="quran-search-clear" onClick={() => setSurahSearch("")} aria-label={ar ? "مسح البحث" : "Clear search"}>
+                <Icon name="close" size={15} />
+              </button>
+            )}
+          </label>
+
+          <div className="quran-surah-list" role="list">
+            {filteredSurahs.map((surah) => {
+              const meaning = getLocalizedSurahMeaning(surah, language);
+              const verseCount = new Intl.NumberFormat(ar ? "ar" : "en").format(surah.numberOfAyahs);
+              const revelation = surah.revelationType?.toLowerCase() === "medinan"
+                ? (ar ? "مدنية" : "Medinan")
+                : surah.revelationType?.toLowerCase() === "meccan"
+                  ? (ar ? "مكية" : "Meccan")
+                  : (ar ? "نوع النزول غير محدد" : "Revelation type unavailable");
+              return (
+                <button type="button" className="quran-surah-card" key={surah.number} onClick={() => chooseSurah(surah.number)} dir="ltr">
+                  <span className="quran-surah-number" aria-hidden="true">
+                    <span>{new Intl.NumberFormat(ar ? "ar" : "en").format(surah.number)}</span>
+                  </span>
+                  <span className="quran-surah-card-copy">
+                    <strong>{surah.englishName}</strong>
+                    <small dir={ar ? "rtl" : "ltr"}>
+                      {meaning} <span aria-hidden="true">·</span> {verseCount} {ar ? "آية" : "verses"} <span aria-hidden="true">·</span> {revelation}
+                    </small>
+                  </span>
+                  <span className="quran-surah-card-arabic" dir="rtl">{cleanQuranTextForDisplay(surah.name)}</span>
+                  <Icon name="arrow" flip size={16} className="quran-surah-card-arrow" />
+                </button>
+              );
+            })}
+            {surahLoading && surahs.length === 0 && (
+              <div className="quran-index-message" aria-live="polite">
+                {ar ? "جارٍ تحميل فهرس السور..." : "Loading the Surah index..."}
+              </div>
+            )}
+            {!surahLoading && filteredSurahs.length === 0 && (
+              <div className="quran-index-message">
+                <Icon name="search" size={22} />
+                <strong>{ar ? "لم يتم العثور على سورة" : "No Surahs found"}</strong>
+                <span>{ar ? "جرّب البحث باسم آخر أو برقم السورة." : "Try another name or Surah number."}</span>
+              </div>
+            )}
+          </div>
+        </section>
+      ) : showRadio ? (
         <QuranRadioPage ar={ar} />
       ) : showSaved ? (
         <section className="card quran-saved-panel">

@@ -12,7 +12,7 @@ const prayerIcons: Record<PrayerName, IconName> = {
   Maghrib: "sunset",
   Isha: "moon",
 };
-const listedPrayers: PrayerName[] = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
+const listedPrayers: PrayerName[] = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Sunrise"];
 
 interface PrayerPageProps {
   state: AppState;
