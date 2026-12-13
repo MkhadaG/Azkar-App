@@ -104,7 +104,7 @@ describe("startQuranRadio", () => {
       .mockResolvedValueOnce(mockResponse(apiPayload(freshUrl)));
     vi.stubGlobal("fetch", fetch);
 
-    let audio: FakeAudio | null = null;
+    let currentSource = "";
     const playSpy = vi.fn().mockResolvedValue(undefined);
     class FakeAudio extends EventTarget {
       preload = "none";
@@ -121,16 +121,13 @@ describe("startQuranRadio", () => {
       }
       set src(value: string) {
         this.currentSource = value;
+        currentSource = value;
       }
       get src() {
         return this.currentSource;
       }
       get currentSrc() {
         return this.currentSource;
-      }
-      constructor() {
-        super();
-        audio = this;
       }
     }
     vi.stubGlobal("Audio", FakeAudio);
@@ -140,8 +137,8 @@ describe("startQuranRadio", () => {
     const station = await startQuranRadio();
 
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(audio?.src).toBe(freshUrl);
-    expect(audio?.src).not.toBe(oldUrl);
+    expect(currentSource).toBe(freshUrl);
+    expect(currentSource).not.toBe(oldUrl);
     expect(playSpy).toHaveBeenCalledOnce();
     expect(station.url).toBe(freshUrl);
     expect(getQuranRadioPlaybackState().playing).toBe(true);
@@ -151,9 +148,9 @@ describe("startQuranRadio", () => {
     const signedUrl = "https://n0e.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=bad-stream";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse(apiPayload(signedUrl))));
 
-    let audio: FakeAudio | null = null;
+    let currentSource = "";
     const playSpy = vi.fn().mockImplementation(() => {
-      if (audio?.src === signedUrl) return Promise.reject(new Error("The radio stream is not supported."));
+      if (currentSource === signedUrl) return Promise.reject(new Error("The radio stream is not supported."));
       return Promise.resolve();
     });
     const setSources: string[] = [];
@@ -172,6 +169,7 @@ describe("startQuranRadio", () => {
       }
       set src(value: string) {
         this.currentSource = value;
+        currentSource = value;
         setSources.push(value);
       }
       get src() {
@@ -179,10 +177,6 @@ describe("startQuranRadio", () => {
       }
       get currentSrc() {
         return this.currentSource;
-      }
-      constructor() {
-        super();
-        audio = this;
       }
     }
     vi.stubGlobal("Audio", FakeAudio);
@@ -233,4 +227,3 @@ describe("startQuranRadio", () => {
   });
 });
 
-type FakeAudio = HTMLAudioElement;
