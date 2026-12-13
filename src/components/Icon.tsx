@@ -38,8 +38,18 @@ function AssetIcon({ name, size, className, style }: IconProps) {
 /** Inline SVG icons. The mosque and Tasbih icons use the supplied assets when online. */
 export function Icon({ name, size = 20, flip = false, className = "", style }: IconProps) {
   if (name === "quranBook") {
-    const mask = "url(https://cdn-icons-png.flaticon.com/512/9960/9960119.png)";
-    return <span className={`icon quran-book-icon ${className}`} aria-hidden="true" style={{ width: size, height: size, backgroundImage: "linear-gradient(180deg, #fff5b3 0%, #9c7c45 100%)", WebkitMaskImage: mask, maskImage: mask, ...style }} />;
+    return (
+      <img
+        className={`icon quran-book-icon ${className}`}
+        src="https://cdn-icons-png.flaticon.com/512/9960/9960119.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        width={size}
+        height={size}
+        style={{ width: size, height: size, objectFit: "contain", ...style }}
+      />
+    );
   }
   if (name === "mosque" || name === "tasbih") {
     return <AssetIcon name={name} size={size} className={`${flip ? "icon-flip" : ""} ${className}`} style={style} />;
