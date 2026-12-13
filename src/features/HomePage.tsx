@@ -6,7 +6,7 @@ import { Countdown, useNow } from "../components/Countdown";
 import { Icon, type IconName } from "../components/Icon";
 import { nextPrayer, prayerNames, toZonedInstant, type PrayerSchedule } from "../services/prayer";
 
-const prayerOrder = ["Dhuhr", "Asr", "Maghrib", "Isha", "Fajr"] as const;
+const prayerOrder = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
 
 interface HomePageProps {
   state: AppState;
@@ -33,13 +33,13 @@ export function HomePage({ state, text, hadith, onNavigate, schedules, loading, 
   );
   const quickLinks: { section: NavSection; icon: IconName; title: string; note: string }[] = ar
     ? [
-        { section: "quran", icon: "book", title: "القرآن الكريم", note: `سورة ${state.quranSurah} · آية ${state.quranAyah}` },
+        { section: "quran", icon: "mosque", title: "القرآن الكريم", note: `سورة ${state.quranSurah} · آية ${state.quranAyah}` },
         { section: "azkar", icon: "sun", title: "أذكار اليوم", note: "الصباح والمساء وبعد الصلاة" },
         { section: "tasbih", icon: "tasbih", title: "السبحة", note: "عدّاد محفوظ على جهازك" },
         { section: "calendar", icon: "calendar", title: "التقويم الهجري", note: "التاريخ والمناسبات" },
       ]
     : [
-        { section: "quran", icon: "book", title: "The Quran", note: `Surah ${state.quranSurah}, verse ${state.quranAyah}` },
+        { section: "quran", icon: "mosque", title: "The Quran", note: `Surah ${state.quranSurah}, verse ${state.quranAyah}` },
         { section: "azkar", icon: "sun", title: "Daily adhkar", note: "Morning, evening and after prayer" },
         { section: "tasbih", icon: "tasbih", title: "Tasbih", note: "Counter saved on this device" },
         { section: "calendar", icon: "calendar", title: "Hijri calendar", note: "Dates and occasions" },
