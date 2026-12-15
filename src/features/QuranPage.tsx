@@ -1164,7 +1164,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
           <header className="quran-listening-heading">
             <button type="button" className="quran-listening-back" onClick={returnToSurahIndex}>
               <Icon name="arrow" flip size={16} />
-              <span>{ar ? "السور" : "Surahs"}</span>
+              <span>{ar ? "العودة" : "Back"}</span>
             </button>
             <div className="quran-listening-title">
               <span className="eyebrow">{ar ? "المصحف الشريف" : "THE HOLY QURAN"}</span>
