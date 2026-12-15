@@ -3282,6 +3282,14 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-portal-brand {
   gap: 14px;
 }
+.quran-page.is-index .quran-portal-book {
+  width: 108px;
+  height: 98px;
+}
+.quran-page.is-index .quran-portal-wordmark {
+  width: 214px;
+  height: 82px;
+}
 .quran-portal-book {
   width: 108px;
   height: 98px;
@@ -3756,6 +3764,14 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   .quran-portal-header {
     min-height: 88px;
   }
+  .quran-page.is-index .quran-portal-book {
+    width: 78px;
+    height: 72px;
+  }
+  .quran-page.is-index .quran-portal-wordmark {
+    width: 152px;
+    height: 58px;
+  }
   .quran-portal-book {
     width: 78px;
     height: 72px;
@@ -3787,6 +3803,14 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   }
 }
 @media (max-width: 560px) {
+  .quran-page.is-index .quran-portal-book {
+    width: 58px;
+    height: 55px;
+  }
+  .quran-page.is-index .quran-portal-wordmark {
+    width: 112px;
+    height: 44px;
+  }
   .shell.shell-quran > .main > .scroll:has(.quran-page.is-listening-view) {
     padding-inline: 9px;
   }
