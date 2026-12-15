@@ -4035,8 +4035,10 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 
 /* Quran consistency fixes: centered section tabs, shared gold selection, and a
    compact gold-gradient wordmark. Quran icons elsewhere inherit their context color. */
-.quran-page.is-index .quran-portal-header {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+@media (min-width: 901px) {
+  .quran-page.is-index .quran-portal-header {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
 }
 .quran-page.is-index .quran-section-tabs button:hover,
 .quran-page.is-index .quran-section-tabs button.is-active {
