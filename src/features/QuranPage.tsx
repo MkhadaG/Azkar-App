@@ -1088,7 +1088,9 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
             <div>
               <span className="eyebrow">{ar ? "المصحف الشريف" : "THE HOLY QURAN"}</span>
               <h2>{ar ? "فهرس السور" : "Surah index"}</h2>
-              <p>{ar ? "اختر سورة لبدء القراءة" : "Choose a Surah to start reading"}</p>
+              <p>{surahPickerMode === "listening"
+                ? (ar ? "اختر سورة لبدء الاستماع" : "Choose a Surah to start listening")
+                : (ar ? "اختر سورة لبدء القراءة" : "Choose a Surah to start reading")}</p>
             </div>
             <span className="quran-index-total">{ar ? "١١٤ سورة" : "114 Chapters"}</span>
           </div>
