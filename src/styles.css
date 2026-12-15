@@ -3973,3 +3973,61 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
 .quran-page.is-listening-view > .quran-portal-header {
   display: none;
 }
+
+/* Match the supplied Quran mark: a larger book with a single shared gold tone. */
+.quran-page.is-index .quran-portal-book,
+.quran-page .quran-portal-book {
+  width: 136px !important;
+  height: 112px !important;
+  background: none !important;
+  background-image: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  overflow: visible;
+}
+.quran-page .quran-portal-book .quran-book-icon {
+  width: 128px !important;
+  height: 128px !important;
+  max-width: none;
+  object-fit: contain;
+  filter: none !important;
+}
+.quran-page.is-index .quran-portal-wordmark,
+.quran-page .quran-portal-wordmark {
+  width: 214px !important;
+  height: 82px !important;
+  background: #d6c488 !important;
+  background-image: none !important;
+}
+@media (max-width: 760px) {
+  .quran-page.is-index .quran-portal-book,
+  .quran-page .quran-portal-book {
+    width: 78px !important;
+    height: 72px !important;
+  }
+  .quran-page .quran-portal-book .quran-book-icon {
+    width: 76px !important;
+    height: 76px !important;
+  }
+  .quran-page.is-index .quran-portal-wordmark,
+  .quran-page .quran-portal-wordmark {
+    width: 152px !important;
+    height: 58px !important;
+  }
+}
+@media (max-width: 560px) {
+  .quran-page.is-index .quran-portal-book,
+  .quran-page .quran-portal-book {
+    width: 58px !important;
+    height: 55px !important;
+  }
+  .quran-page .quran-portal-book .quran-book-icon {
+    width: 58px !important;
+    height: 58px !important;
+  }
+  .quran-page.is-index .quran-portal-wordmark,
+  .quran-page .quran-portal-wordmark {
+    width: 112px !important;
+    height: 44px !important;
+  }
+}
