@@ -3902,3 +3902,45 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
     gap: 6px;
   }
 }
+
+
+/* Match the narrow, centered Surah and Ayah columns in the supplied reference. */
+.quran-surah-index {
+  width: min(100%, 580px);
+}
+.quran-listening-view {
+  width: min(100%, 580px);
+  padding-bottom: 132px;
+}
+.quran-listening-ayah-list {
+  padding-bottom: 10px;
+}
+.quran-listening-player {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 64px), 920px);
+  max-width: 920px;
+  margin: 0;
+  box-sizing: border-box;
+}
+.quran-listening-player-main {
+  grid-template-columns: minmax(150px, 1fr) auto minmax(180px, 1fr);
+}
+@media (max-width: 900px) {
+  .quran-listening-player-main {
+    grid-template-columns: minmax(120px, 1fr) auto;
+  }
+}
+@media (max-width: 560px) {
+  .quran-listening-view {
+    padding-bottom: 150px;
+  }
+  .quran-listening-player {
+    left: 50%;
+    bottom: 8px;
+    width: calc(100vw - 18px);
+    padding: 9px 9px 7px;
+  }
+}
