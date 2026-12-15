@@ -273,7 +273,7 @@ function App() {
                 aria-current={section === item.section ? "page" : undefined}
                 title={item.label}
               >
-                <Icon name={sectionIcons[item.section]} size={20} />
+                <Icon name={sectionIcons[item.section]} size={item.section === "quran" ? 27 : 20} />
                 <span className="nav-label">{item.label}</span>
               </button>
             ))}
