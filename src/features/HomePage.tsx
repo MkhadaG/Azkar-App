@@ -33,13 +33,13 @@ export function HomePage({ state, text, hadith, onNavigate, schedules, loading, 
   );
   const quickLinks: { section: NavSection; icon: IconName; title: string; note: string }[] = ar
     ? [
-        { section: "quran", icon: "mosque", title: "القرآن الكريم", note: `سورة ${state.quranSurah} · آية ${state.quranAyah}` },
+        { section: "quran", icon: "quranBook", title: "القرآن الكريم", note: `سورة ${state.quranSurah} · آية ${state.quranAyah}` },
         { section: "azkar", icon: "sun", title: "أذكار اليوم", note: "الصباح والمساء وبعد الصلاة" },
         { section: "tasbih", icon: "tasbih", title: "السبحة", note: "عدّاد محفوظ على جهازك" },
         { section: "calendar", icon: "calendar", title: "التقويم الهجري", note: "التاريخ والمناسبات" },
       ]
     : [
-        { section: "quran", icon: "mosque", title: "The Quran", note: `Surah ${state.quranSurah}, verse ${state.quranAyah}` },
+        { section: "quran", icon: "quranBook", title: "The Quran", note: `Surah ${state.quranSurah}, verse ${state.quranAyah}` },
         { section: "azkar", icon: "sun", title: "Daily adhkar", note: "Morning, evening and after prayer" },
         { section: "tasbih", icon: "tasbih", title: "Tasbih", note: "Counter saved on this device" },
         { section: "calendar", icon: "calendar", title: "Hijri calendar", note: "Dates and occasions" },
@@ -113,7 +113,7 @@ export function HomePage({ state, text, hadith, onNavigate, schedules, loading, 
         <div className="quick-grid">
           {quickLinks.map((item) => (
             <button type="button" className="card quick-card" key={item.section} onClick={() => onNavigate(item.section)}>
-              <span className="quick-icon"><Icon name={item.icon} size={20} /></span>
+              <span className="quick-icon"><Icon name={item.icon} size={item.section === "quran" ? 26 : 20} /></span>
               <span className="quick-copy">
                 <strong>{item.title}</strong>
                 <small>{item.note}</small>

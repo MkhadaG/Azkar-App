@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adjacentQuranPage, cleanQuranTextForDisplay, fetchQuranPage, getLocalizedSurahMeaning, quranAyahAudioUrl, type QuranPage, type SurahInfo } from "./quran";
+import { adjacentQuranPage, cleanQuranTextForDisplay, fetchQuranListeningSurah, fetchQuranPage, getLocalizedSurahMeaning, quranAyahAudioUrl, type QuranPage, type SurahInfo } from "./quran";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -64,12 +64,81 @@ describe("quranAyahAudioUrl", () => {
   it("builds the AlQuran Cloud ayah audio CDN URL", () => {
     expect(quranAyahAudioUrl(262)).toBe("https://cdn.islamic.network/quran/audio/128/ar.alafasy/262.mp3");
   });
-  it("rejects verse numbers outside the Quran", () => {
+  it("supports the selected reciter edition", () => {
+    expect(quranAyahAudioUrl(262, "ar.husary")).toBe("https://cdn.islamic.network/quran/audio/128/ar.husary/262.mp3");
+  });
+  it("rejects invalid verse numbers and reciter editions", () => {
     expect(() => quranAyahAudioUrl(0)).toThrow();
     expect(() => quranAyahAudioUrl(6237)).toThrow();
+    expect(() => quranAyahAudioUrl(262, "en.sahih")).toThrow();
   });
 });
 
+
+describe("fetchQuranListeningSurah", () => {
+  it("combines Arabic, transliteration and English translation by Ayah number", async () => {
+    const storage = new Map<string, string>();
+    const localStorage = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    };
+    const metadata = {
+      number: 1,
+      name: "سُورَةُ الْفَاتِحَةِ",
+      englishName: "Al-Faatiha",
+      englishNameTranslation: "The Opening",
+      numberOfAyahs: 1,
+      revelationType: "Meccan",
+    };
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        code: 200,
+        data: [
+          { ...metadata, ayahs: [{ number: 1, numberInSurah: 1, text: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ" }] },
+          { ...metadata, ayahs: [{ number: 1, numberInSurah: 1, text: "Bismillaahir Rahmaanir Raheem" }] },
+          { ...metadata, ayahs: [{ number: 1, numberInSurah: 1, text: "In the name of Allah, the Entirely Merciful, the Especially Merciful." }] },
+        ],
+      }),
+    });
+    vi.stubGlobal("window", { localStorage });
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(fetchQuranListeningSurah(1)).resolves.toMatchObject({
+      number: 1,
+      englishName: "Al-Faatiha",
+      numberOfAyahs: 1,
+      ayahs: [{
+        number: 1,
+        numberInSurah: 1,
+        arabic: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+        transliteration: "Bismillaahir Rahmaanir Raheem",
+        translation: "In the name of Allah, the Entirely Merciful, the Especially Merciful.",
+      }],
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(storage.has("azkar.quran.listening.v1.1")).toBe(true);
+  });
+
+  it("rejects editions whose Ayahs are not aligned", async () => {
+    const localStorage = { getItem: () => null, setItem: () => undefined };
+    const edition = {
+      number: 1,
+      name: "Al-Faatiha",
+      englishName: "Al-Faatiha",
+      englishNameTranslation: "The Opening",
+      numberOfAyahs: 1,
+      revelationType: "Meccan",
+      ayahs: [{ number: 1, numberInSurah: 1, text: "verse" }],
+    };
+    vi.stubGlobal("window", { localStorage });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: 200, data: [edition, edition, { ...edition, ayahs: [{ ...edition.ayahs[0], numberInSurah: 2 }] }] }),
+    }));
+    await expect(fetchQuranListeningSurah(1)).rejects.toThrow("not aligned");
+  });
+});
 
 describe("getLocalizedSurahMeaning", () => {
   const surah: SurahInfo = {

@@ -214,6 +214,124 @@ export async function fetchSurahList(): Promise<SurahInfo[]> {
   }
 }
 
+export interface QuranListeningAyah {
+  number: number;
+  numberInSurah: number;
+  arabic: string;
+  transliteration: string;
+  translation: string;
+}
+
+export interface QuranListeningSurah {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  numberOfAyahs: number;
+  revelationType: string;
+  ayahs: QuranListeningAyah[];
+}
+
+interface QuranSurahEditionVerse {
+  number: number;
+  numberInSurah: number;
+  text: string;
+}
+
+interface QuranSurahEdition {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  numberOfAyahs: number;
+  revelationType: string;
+  ayahs: QuranSurahEditionVerse[];
+}
+
+const listeningSurahCachePrefix = "azkar.quran.listening.v1.";
+
+export async function fetchQuranListeningSurah(surahNumber: number): Promise<QuranListeningSurah> {
+  if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) {
+    throw new Error("The requested Surah number is invalid.");
+  }
+
+  const cacheKey = `${listeningSurahCachePrefix}${surahNumber}`;
+  const cached = window.localStorage.getItem(cacheKey);
+  if (cached) {
+    try {
+      const saved = JSON.parse(cached) as QuranListeningSurah;
+      if (
+        saved.number === surahNumber &&
+        Array.isArray(saved.ayahs) &&
+        saved.ayahs.length > 0 &&
+        saved.ayahs.every((ayah) =>
+          typeof ayah.arabic === "string" &&
+          typeof ayah.transliteration === "string" &&
+          typeof ayah.translation === "string" &&
+          Number.isInteger(ayah.number) &&
+          Number.isInteger(ayah.numberInSurah)
+        )
+      ) return saved;
+    } catch (reason) {
+      console.warn("Ignoring invalid cached Quran listening data.", reason);
+    }
+  }
+
+  const editions = await requestJson<QuranSurahEdition[]>(
+    `${api}/surah/${surahNumber}/editions/quran-uthmani,en.transliteration,en.sahih`,
+  );
+  if (!Array.isArray(editions) || editions.length < 3) {
+    throw new Error("The Quran text service did not return all listening editions.");
+  }
+
+  const [arabicEdition, transliterationEdition, translationEdition] = editions;
+  if (
+    !Array.isArray(arabicEdition.ayahs) ||
+    !Array.isArray(transliterationEdition.ayahs) ||
+    !Array.isArray(translationEdition.ayahs) ||
+    arabicEdition.ayahs.length === 0
+  ) {
+    throw new Error("The Quran text service returned incomplete Surah data.");
+  }
+
+  const ayahs = arabicEdition.ayahs.map((ayah, index) => {
+    const transliteration = transliterationEdition.ayahs[index];
+    const translation = translationEdition.ayahs[index];
+    if (
+      !transliteration ||
+      !translation ||
+      transliteration.numberInSurah !== ayah.numberInSurah ||
+      translation.numberInSurah !== ayah.numberInSurah
+    ) {
+      throw new Error("The Quran text editions are not aligned by Ayah number.");
+    }
+    return {
+      number: ayah.number,
+      numberInSurah: ayah.numberInSurah,
+      arabic: cleanQuranTextForDisplay(ayah.text).replace(/\u06dd/gu, "").trim(),
+      transliteration: transliteration.text.trim(),
+      translation: translation.text.trim(),
+    };
+  });
+
+  const result: QuranListeningSurah = {
+    number: arabicEdition.number,
+    name: cleanQuranTextForDisplay(arabicEdition.name),
+    englishName: arabicEdition.englishName,
+    englishNameTranslation: arabicEdition.englishNameTranslation,
+    numberOfAyahs: arabicEdition.numberOfAyahs,
+    revelationType: arabicEdition.revelationType,
+    ayahs,
+  };
+
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify(result));
+  } catch (reason) {
+    console.warn("Could not cache Quran listening data on this device.", reason);
+  }
+  return result;
+}
+
 export async function fetchQuranPageNumber(surah: number, ayah: number): Promise<number> {
   const cacheKey = `${pageLookupPrefix}${surah}:${ayah}`;
   const cached = window.localStorage.getItem(cacheKey);
@@ -282,9 +400,12 @@ export async function fetchAyahTafsir(surah: number, ayah: number): Promise<stri
   }
 }
 
-export function quranAyahAudioUrl(globalAyahNumber: number): string {
+export function quranAyahAudioUrl(globalAyahNumber: number, edition = "ar.alafasy"): string {
   if (!Number.isInteger(globalAyahNumber) || globalAyahNumber < 1 || globalAyahNumber > 6236) {
     throw new Error("The requested verse number is invalid.");
   }
-  return `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalAyahNumber}.mp3`;
+  if (!/^ar\.[a-z0-9]+$/u.test(edition)) {
+    throw new Error("The requested Quran reciter is invalid.");
+  }
+  return `https://cdn.islamic.network/quran/audio/128/${edition}/${globalAyahNumber}.mp3`;
 }
