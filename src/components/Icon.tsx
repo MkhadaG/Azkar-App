@@ -11,6 +11,8 @@ interface IconProps {
   style?: CSSProperties;
 }
 
+const QURAN_BOOK_ICON_SOURCE = "https://cdn-icons-png.flaticon.com/512/9960/9960119.png";
+
 const assetSources: Partial<Record<IconName, string>> = {
   mosque: "https://www.svgrepo.com/show/109246/mosque.svg",
   tasbih: "https://cdn-icons-png.flaticon.com/512/7321/7321107.png",
@@ -39,15 +41,25 @@ function AssetIcon({ name, size, className, style }: IconProps) {
 export function Icon({ name, size = 20, flip = false, className = "", style }: IconProps) {
   if (name === "quranBook") {
     return (
-      <img
+      <span
         className={`icon quran-book-icon ${className}`}
-        src="https://cdn-icons-png.flaticon.com/512/9960/9960119.png"
-        alt=""
         aria-hidden="true"
-        draggable={false}
-        width={size}
-        height={size}
-        style={{ width: size, height: size, objectFit: "contain", ...style }}
+        style={{
+          display: "inline-block",
+          flex: "0 0 auto",
+          width: size,
+          height: size,
+          backgroundColor: "currentColor",
+          WebkitMaskImage: `url("${QURAN_BOOK_ICON_SOURCE}")`,
+          maskImage: `url("${QURAN_BOOK_ICON_SOURCE}")`,
+          WebkitMaskRepeat: "no-repeat",
+          maskRepeat: "no-repeat",
+          WebkitMaskPosition: "center",
+          maskPosition: "center",
+          WebkitMaskSize: "contain",
+          maskSize: "contain",
+          ...style,
+        }}
       />
     );
   }
