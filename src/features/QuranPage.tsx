@@ -180,7 +180,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const selectedRangeRef = useRef<Range | null>(null);
   const ayahElements = useRef(new Map<string, HTMLSpanElement>());
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const listeningAyahElements = useRef(new Map<number, HTMLDivElement>());
+  const listeningAyahElements = useRef(new Map<number, HTMLElement>());
 
   const pageLabel = page === null ? "—" : `${page} / ${TOTAL_PAGES}`;
   const bookmarkKey = `${state.quranSurah}:${state.quranAyah}`;
