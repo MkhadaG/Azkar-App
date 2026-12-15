@@ -4031,3 +4031,82 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
     height: 44px !important;
   }
 }
+
+
+/* Quran consistency fixes: centered section tabs, shared gold selection, and a
+   compact gold-gradient wordmark. Quran icons elsewhere inherit their context color. */
+.quran-page.is-index .quran-portal-header {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.quran-page.is-index .quran-section-tabs button:hover,
+.quran-page.is-index .quran-section-tabs button.is-active {
+  color: var(--gold);
+}
+.quran-page.is-index .quran-section-tabs button.is-active::after {
+  background: var(--gold);
+}
+.quran-surah-card-arabic {
+  color: #dacd9f;
+}
+.quran-page .quran-portal-header {
+  min-height: 96px;
+}
+.quran-page .quran-portal-brand {
+  gap: 10px;
+}
+.quran-page .quran-portal-book {
+  width: 84px !important;
+  height: 80px !important;
+  background: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+.quran-page .quran-portal-book .quran-book-icon {
+  width: 76px !important;
+  height: 76px !important;
+  background: linear-gradient(180deg, #fff5b3 0%, #9c7c45 100%) !important;
+  filter: none !important;
+}
+.quran-page.is-index .quran-portal-wordmark,
+.quran-page .quran-portal-wordmark {
+  width: 184px !important;
+  height: 70px !important;
+  background: linear-gradient(180deg, #fff5b3 0%, #9c7c45 100%) !important;
+  background-image: linear-gradient(180deg, #fff5b3 0%, #9c7c45 100%) !important;
+}
+@media (max-width: 760px) {
+  .quran-page .quran-portal-header {
+    min-height: 82px;
+  }
+  .quran-page .quran-portal-book {
+    width: 70px !important;
+    height: 66px !important;
+  }
+  .quran-page .quran-portal-book .quran-book-icon {
+    width: 64px !important;
+    height: 64px !important;
+  }
+  .quran-page.is-index .quran-portal-wordmark,
+  .quran-page .quran-portal-wordmark {
+    width: 144px !important;
+    height: 55px !important;
+  }
+}
+@media (max-width: 560px) {
+  .quran-page .quran-portal-header {
+    min-height: 66px;
+  }
+  .quran-page .quran-portal-book {
+    width: 50px !important;
+    height: 48px !important;
+  }
+  .quran-page .quran-portal-book .quran-book-icon {
+    width: 48px !important;
+    height: 48px !important;
+  }
+  .quran-page.is-index .quran-portal-wordmark,
+  .quran-page .quran-portal-wordmark {
+    width: 98px !important;
+    height: 38px !important;
+  }
+}
