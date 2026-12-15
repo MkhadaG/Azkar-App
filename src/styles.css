@@ -3968,3 +3968,8 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
     padding: 9px 9px 7px;
   }
 }
+
+/* The listening sub-page has its own Surah header and back control. */
+.quran-page.is-listening-view > .quran-portal-header {
+  display: none;
+}
