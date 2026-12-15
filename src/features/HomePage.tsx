@@ -113,7 +113,7 @@ export function HomePage({ state, text, hadith, onNavigate, schedules, loading, 
         <div className="quick-grid">
           {quickLinks.map((item) => (
             <button type="button" className="card quick-card" key={item.section} onClick={() => onNavigate(item.section)}>
-              <span className="quick-icon"><Icon name={item.icon} size={20} /></span>
+              <span className="quick-icon"><Icon name={item.icon} size={item.section === "quran" ? 26 : 20} /></span>
               <span className="quick-copy">
                 <strong>{item.title}</strong>
                 <small>{item.note}</small>
