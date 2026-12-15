@@ -728,6 +728,9 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   async function openListeningTafsir(ayahIndex: number) {
     if (!listeningSurahData) return;
     const ayah = listeningSurahData.ayahs[ayahIndex];
+    selectedAyahElement.current = null;
+    selectedRangeRef.current = null;
+    setPopoverPosition(null);
     setSelectedAyah({
       key: `${listeningSurahData.number}:${ayah.numberInSurah}`,
       number: ayah.number,
@@ -810,7 +813,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fullscreen, showSaved, showRadio, showSurahIndex, page, ar, selectedAyah, tafsirOpen]);
+  }, [fullscreen, showSaved, showRadio, showSurahIndex, showListeningView, page, ar, selectedAyah, tafsirOpen]);
 
   const renderSheet = (expandable: boolean) => (
     <div className="mushaf-sheet mushaf-text-sheet">
@@ -995,7 +998,7 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
         </button>
       </header>
 
-      {!showSurahIndex && !showSaved && !showRadio && (
+      {!showSurahIndex && !showSaved && !showRadio && !showListeningView && (
         <section className="quran-bar quran-toolbar-row" dir="ltr">
           <div className="quran-toolbar-actions">
             <button type="button" className="btn quran-fullscreen-control" onClick={() => void openFullscreen()} aria-label={ar ? "ملء الشاشة" : "Full screen"} title={ar ? "ملء الشاشة" : "Full screen"}>
