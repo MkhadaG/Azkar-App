@@ -3670,13 +3670,6 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   background: #009b70;
   color: #fff;
 }
-.quran-listening-player-controls .quran-player-speed {
-  width: 40px;
-  color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
 .quran-repeat-state {
   position: absolute;
   right: 1px;
@@ -4111,4 +4104,69 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
     width: 98px !important;
     height: 38px !important;
   }
+}
+
+
+/* Keep all five prayer rows clear of the footer in the compact taskbar flyout. */
+.prayer-calendar-panel {
+  gap: 8px;
+  padding: 12px 14px 11px;
+}
+.prayer-calendar-header {
+  flex: 0 0 auto;
+}
+.prayer-calendar-heading h1 {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.prayer-calendar-next {
+  flex: 0 0 auto;
+  padding: 10px 12px 9px;
+}
+.prayer-calendar-next-row {
+  margin-top: 4px;
+}
+.prayer-calendar-next-row h2 {
+  font-size: 21px;
+}
+.prayer-calendar-count-row {
+  margin-top: 7px;
+}
+.prayer-calendar-count-row time {
+  font-size: 15px;
+}
+.prayer-calendar-progress {
+  margin-top: 7px;
+}
+.prayer-calendar-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 1px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.prayer-calendar-list-heading {
+  flex: 0 0 auto;
+  margin-bottom: 1px;
+}
+.prayer-calendar-row {
+  flex: 0 0 25px;
+  min-height: 25px;
+  gap: 8px;
+  padding: 0 9px;
+}
+.prayer-calendar-row-name {
+  font-size: 11px;
+}
+.prayer-calendar-row strong {
+  font-size: 10px;
+}
+.prayer-calendar-footer {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 6px;
+  font-size: 8px;
+  line-height: 1.35;
 }

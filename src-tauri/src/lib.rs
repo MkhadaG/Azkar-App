@@ -1899,26 +1899,47 @@ fn show_native_prayer_notification(
     button_label: String,
     button_action: String,
 ) -> Result<(), String> {
-    use notify_rust::{Notification, Timeout, Urgency};
-    let mut notification = Notification::new();
-    notification
-        .app_id("com.azkar.desktop")
-        .summary(&title)
-        .body(&body)
-        .urgency(Urgency::Critical)
-        .timeout(Timeout::Never)
-        .action(&button_action, &button_label);
-    let handle = notification
-        .show()
-        .map_err(|error| format!("Windows could not show the prayer reminder: {error}"))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
-            let should_open = matches!(response, notify_rust::NotificationResponse::Default)
-                || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "open");
-            if should_open { show_main_window(&app); }
+    use tauri_winrt_notification::{Duration, IconCrop, Scenario, Toast};
+
+    // The icon is bundled as a resource so the toast does not depend on a
+    // remote image or a third-party icon service.
+    let icon_path = app
+        .path()
+        .resolve("icons/prayer-reminder.png", tauri::path::BaseDirectory::Resource)
+        .ok()
+        .filter(|path| path.is_file())
+        .or_else(|| {
+            let current_dir = std::env::current_dir().ok()?;
+            [
+                current_dir.join("src-tauri/icons/prayer-reminder.png"),
+                current_dir.join("icons/prayer-reminder.png"),
+            ]
+            .into_iter()
+            .find(|path| path.is_file())
         });
-    });
-    Ok(())
+
+    let app_for_activation = app.clone();
+    let mut toast = Toast::new("com.azkar.desktop")
+        .title(&title)
+        .text2(&body)
+        .duration(Duration::Long)
+        .scenario(Scenario::Reminder)
+        .sound(None)
+        .add_button(&button_label, &button_action);
+
+    if let Some(icon_path) = icon_path.as_deref() {
+        toast = toast.icon(icon_path, IconCrop::Circular, "Azkar prayer reminder");
+    }
+
+    toast
+        .on_activated(move |action| {
+            if matches!(action.as_deref(), None | Some("open")) {
+                show_main_window(&app_for_activation);
+            }
+            Ok(())
+        })
+        .show()
+        .map_err(|error| format!("Windows could not show the prayer reminder: {error}"))
 }
 
 #[tauri::command]

@@ -24,8 +24,6 @@ const QURAN_RECITERS = [
   { id: "ar.saoodshuraym", nameAr: "سعود الشريم", nameEn: "Saood Ash-Shuraym" },
 ] as const;
 
-const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
-
 function formatAudioTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
   const total = Math.floor(seconds);
@@ -170,7 +168,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [audioVolume, setAudioVolume] = useState(0.82);
-  const [audioSpeed, setAudioSpeed] = useState(1);
   const [audioReciter, setAudioReciter] = useState<string>("ar.alafasy");
   const [repeatMode, setRepeatMode] = useState<"off" | "ayah" | "surah">("off");
   const [audioError, setAudioError] = useState("");
@@ -713,7 +710,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
       standby.load();
     }
     standby.volume = audioVolume;
-    standby.playbackRate = audioSpeed;
   }
 
   function startAyahPlayback(index: number, reciterId = audioReciter) {
@@ -735,7 +731,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     audio.preload = "auto";
     audio.src = quranAyahAudioUrl(ayah.number, reciterId);
     audio.currentTime = 0;
-    audio.playbackRate = audioSpeed;
     audio.volume = audioVolume;
     audio.load();
     void audio.play().then(() => {
@@ -806,7 +801,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
         : { ...current, quranSurah: listeningSurahData.number, quranAyah: nextAyah.numberInSurah, quranPage: null }
     ));
     preparedAudio.currentTime = 0;
-    preparedAudio.playbackRate = audioSpeed;
     preparedAudio.volume = audioVolume;
     void preparedAudio.play().then(() => {
       setAudioPlaying(true);
@@ -838,13 +832,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
     const next = Math.max(0, Math.min(1, volume));
     setAudioVolume(next);
     if (audioRef.current) audioRef.current.volume = next;
-  }
-
-  function cyclePlaybackSpeed() {
-    const currentIndex = PLAYBACK_SPEEDS.indexOf(audioSpeed as (typeof PLAYBACK_SPEEDS)[number]);
-    const nextSpeed = PLAYBACK_SPEEDS[(currentIndex + 1) % PLAYBACK_SPEEDS.length];
-    setAudioSpeed(nextSpeed);
-    if (audioRef.current) audioRef.current.playbackRate = nextSpeed;
   }
 
   function cycleRepeatMode() {
@@ -1446,9 +1433,6 @@ export function QuranPage({ state, text, onChange, onNavigate }: QuranPageProps)
                     </button>
                     <button type="button" onClick={playNextAyah} disabled={!listeningSurahData || activeAudioIndex === null || activeAudioIndex >= listeningSurahData.ayahs.length - 1} title={ar ? "الآية التالية" : "Next Ayah"} aria-label={ar ? "الآية التالية" : "Next Ayah"}>
                       <Icon name="skipNext" size={19} />
-                    </button>
-                    <button type="button" className="quran-player-speed" onClick={cyclePlaybackSpeed} title={ar ? "سرعة التشغيل" : "Playback speed"}>
-                      {audioSpeed.toFixed(2).replace(/0+$/u, "").replace(/\.$/u, "")}x
                     </button>
                   </div>
                   <div className="quran-listening-player-options">
