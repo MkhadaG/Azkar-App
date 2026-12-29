@@ -4170,3 +4170,113 @@ body:has(.prayer-calendar-root) { overflow: hidden; }
   font-size: 8px;
   line-height: 1.35;
 }
+
+
+/* Unified responsive scale for the Quran portal header.
+   Keep the book, decorative wordmark, section tabs and Back control in one
+   visual scale instead of letting older fixed-size rules fight each other. */
+.quran-page .quran-portal-header {
+  --quran-header-height: 78px;
+  --quran-book-box: 62px;
+  --quran-book-icon: 58px;
+  --quran-wordmark-width: 154px;
+  --quran-wordmark-height: 58px;
+  --quran-brand-gap: 8px;
+  --quran-tab-size: 13px;
+  --quran-tab-gap: clamp(12px, 1.35vw, 20px);
+  min-height: var(--quran-header-height);
+  column-gap: 12px;
+}
+.quran-page .quran-portal-brand {
+  min-width: 0;
+  gap: var(--quran-brand-gap);
+}
+.quran-page .quran-portal-book {
+  width: var(--quran-book-box) !important;
+  height: var(--quran-book-box) !important;
+  display: grid;
+  place-items: center;
+}
+.quran-page .quran-portal-book .quran-book-icon {
+  width: var(--quran-book-icon) !important;
+  height: var(--quran-book-icon) !important;
+}
+.quran-page .quran-portal-wordmark,
+.quran-page.is-index .quran-portal-wordmark {
+  width: var(--quran-wordmark-width) !important;
+  height: var(--quran-wordmark-height) !important;
+}
+.quran-page .quran-section-tabs {
+  gap: var(--quran-tab-gap);
+  min-width: 0;
+}
+.quran-page .quran-section-tabs button {
+  min-height: calc(var(--quran-header-height) - 2px);
+  gap: 5px;
+  font-size: var(--quran-tab-size);
+}
+.quran-page .quran-tab-count {
+  min-width: 15px;
+  padding: 1px 4px;
+  font-size: 9px;
+}
+.quran-page .quran-portal-back {
+  min-height: 32px;
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+.quran-page .quran-portal-back .icon {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 760px) {
+  .quran-page .quran-portal-header {
+    --quran-header-height: 68px;
+    --quran-book-box: 52px;
+    --quran-book-icon: 48px;
+    --quran-wordmark-width: 130px;
+    --quran-wordmark-height: 49px;
+    --quran-brand-gap: 6px;
+    --quran-tab-size: 11px;
+    --quran-tab-gap: 11px;
+    column-gap: 8px;
+  }
+  .quran-page .quran-portal-back {
+    min-height: 30px;
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 560px) {
+  .quran-page .quran-portal-header {
+    --quran-header-height: 58px;
+    --quran-book-box: 40px;
+    --quran-book-icon: 38px;
+    --quran-wordmark-width: 100px;
+    --quran-wordmark-height: 38px;
+    --quran-brand-gap: 4px;
+    --quran-tab-size: 9px;
+    --quran-tab-gap: 7px;
+    column-gap: 5px;
+  }
+  .quran-page .quran-section-tabs button {
+    min-height: calc(var(--quran-header-height) - 2px);
+  }
+  .quran-page .quran-tab-count {
+    min-width: 13px;
+    padding-inline: 3px;
+    font-size: 8px;
+  }
+  .quran-page .quran-portal-back {
+    min-height: 27px;
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 10px;
+  }
+  .quran-page .quran-portal-back .icon {
+    width: 12px;
+    height: 12px;
+  }
+}
